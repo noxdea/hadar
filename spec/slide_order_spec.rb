@@ -52,6 +52,99 @@ RSpec.describe "slide operations" do
     expect(deck.document.source).to eq(source)
   end
 
+  it "undoes and redoes slide operations and slot edits" do
+    sources = [deck.document.source]
+    [-> { deck.delete_slide(1) }, -> { deck.insert_slide("# New", at: 0) }, -> { deck.move_slide(0, 2) },
+     -> { deck.slide(0).slot(:title).replace_text("First") }].each do |edit|
+      edit.call
+      sources << deck.document.source
+    end
+
+    expect(4.times.map { [deck.undo, deck.document.source] }).to eq([0, 0, 0, 1].zip(sources.reverse.drop(1)))
+    expect(deck.slide(1).notes).to eq("say it")
+    expect(deck.theme.name).to eq("Midnight")
+    expect([deck.undo, deck.document.source]).to eq([nil, source])
+    expect(4.times.map { [deck.redo, deck.document.source] }).to eq([1, 0, 0, 0].zip(sources.drop(1)))
+    expect(deck.redo).to be_nil
+
+    deck.undo
+    deck.delete_slide(0)
+    expect(deck.redo).to be_nil
+  end
+
+  it "undoes the typing in one slot as one step and keeps a bounded history" do
+    typed = Hadar::Deck.parse("# T\n\nBody\n")
+    editor = typed.slide(0).slot(:body).rich_text
+    "abc".each_char { |character| editor.insert(editor.text.bytesize, character) }
+    expect(typed.document.source).to eq("# T\n\nBodyabc\n")
+    typed.undo
+    expect(typed.document.source).to eq("# T\n\nBody\n")
+
+    101.times { typed.duplicate_slide(0) }
+    100.times { expect(typed.undo).to be_an(Integer) }
+    expect(typed.undo).to be_nil
+    expect(typed.length).to eq(2)
+  end
+
+  it "forgets the history when the file is reloaded, not when it is saved" do
+    Dir.mktmpdir do |directory|
+      path = File.join(directory, "deck.md")
+      File.binwrite(path, source)
+      opened = Hadar::Deck.open(path)
+      opened.delete_slide(0)
+      opened.save
+      expect(opened.undo).to eq(0)
+      expect(opened.document.source).to eq(source)
+      opened.save
+
+      File.binwrite(path, "# Other\n")
+      expect(opened.reload_if_changed).to be(true)
+      expect([opened.undo, opened.redo]).to eq([nil, nil])
+    end
+  end
+
+  it "selects the restored slide when the application undoes a deletion" do
+    app = Hadar::Application.new(deck, watch: false)
+    window = Zaniah::Platform.open_window(backend: :headless, width: 640, height: 400)
+    app.attach(main_window: window)
+    press = lambda do |keystroke|
+      window.input(Zaniah::Input::KeyDown.new(keystroke, false))
+      window.tick
+    end
+    app.select_slide(1)
+    app.delete_slide
+    app.select_slide(0)
+
+    press.call("ctrl-z")
+    expect([app.selected_index, titles(deck)]).to eq([1, %w[One Two Three]])
+    expect(app.presenter.current_slide.title).to eq("Two")
+    press.call("ctrl-shift-z")
+    expect([app.selected_index, titles(deck)]).to eq([1, %w[One Three]])
+    press.call("cmd-z")
+    press.call("cmd-shift-z")
+    expect(titles(deck)).to eq(%w[One Three])
+
+    app.select_slide(0)
+    window.tick
+    window.dispatcher.focus(app.body_editor.focus_handle, origin: :programmatic)
+    press.call("ctrl-z")
+    expect(titles(deck)).to eq(%w[One Three])
+  ensure
+    app&.close
+    window&.close
+  end
+
+  it "undoes the first slide of an empty deck" do
+    app = Hadar::Application.new(Hadar::Deck.parse("---\n"), watch: false)
+    expect(app.selected_index).to be_nil
+    app.insert_slide("# First")
+    app.undo
+    expect([app.selected_index, app.deck.length]).to eq([nil, 0])
+    expect(app.redo.title).to eq("First")
+  ensure
+    app&.close
+  end
+
   it "offers the operations and PDF export in the command palette" do
     app = Hadar::Application.new(deck, watch: false)
     window = Zaniah::Platform.open_window(backend: :headless, width: 320, height: 200)

@@ -31,10 +31,13 @@ editor. Select a thumbnail to change slides. Choose a slot such as **Title**,
 | Escape | Close the command palette, or exit presentation and fullscreen |
 | Ctrl-K / Cmd-K | Open the command palette |
 | Ctrl-S / Cmd-S | Save the opened deck |
+| Ctrl-Z / Cmd-Z | Undo the last change to the deck |
+| Ctrl-Shift-Z / Cmd-Shift-Z, Ctrl-Y | Redo it |
 
-Navigation and presentation shortcuts are inactive while a text field has
-focus. The command palette lists slide navigation, slide operations,
-presentation, fullscreen, save, and export actions.
+Navigation, presentation, undo, and redo shortcuts are inactive while a text
+field has focus; there, undo and redo act on the field's own text. The command
+palette lists slide navigation, slide operations, undo, redo, presentation,
+fullscreen, save, and export actions.
 
 ## Add, move, and remove slides
 
@@ -54,6 +57,11 @@ deck.delete_slide(1)
 Each call takes zero-based indices. Content that contains a slide break, or
 hides the next one with an unclosed fence, raises an error and leaves the deck
 unchanged. Fetch slides and slots again after a successful call.
+
+`deck.undo` and `deck.redo` step through the last 100 changes to the deck, slot
+edits included. Consecutive typing in one slot is a single step. Both return the
+index of the first slide that changed, or `nil` when no step is left. Reloading
+the file clears the history; saving keeps it.
 
 ## Edit text
 

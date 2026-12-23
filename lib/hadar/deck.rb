@@ -6,6 +6,9 @@ require "uri"
 
 module Hadar
   class Deck
+    MAX_UNDO = 100
+    private_constant :MAX_UNDO
+
     attr_reader :document, :slides, :theme, :source_path
 
     def self.parse(markdown, theme: nil)
@@ -38,6 +41,7 @@ module Hadar
       @theme = theme_for(document)
       @saved_signature = source_signature(source_path) if source_path
       @slides = build_slides(document, deck_theme: @theme).freeze
+      clear_history
     end
 
     def slide(index) = slides.fetch(index)
@@ -82,6 +86,7 @@ module Hadar
       @document, @slides, @theme = updated_document, updated_slides, updated_theme
       @saved_source = updated_document.source.dup.freeze
       @saved_signature = read_signature
+      clear_history
       true
     rescue Errno::ENOENT
       raise Error, "deck file disappeared since it was opened"
@@ -99,8 +104,7 @@ module Hadar
       raise ArgumentError, "replace_text requires a slot containing exactly one node" unless slot.nodes.one?
 
       updated_document = Beid::Editing.replace_text(document, slot.nodes.first, text)
-      updated_slides = build_slides(updated_document).freeze
-      @document, @slides = updated_document, updated_slides
+      apply_edit(updated_document, build_slides(updated_document).freeze)
       slide(slot.slide_index).slot(slot.name)
     end
 
@@ -187,7 +191,7 @@ module Hadar
         raise Error, "rich text edit cannot be represented without changing untouched Markdown"
       end
 
-      @document, @slides = updated_document, updated_slides
+      apply_edit(updated_document, updated_slides, typed_in: [slot.slide_index, slot.name])
       slide(slot.slide_index).slot(slot.name)
     end
 
@@ -269,6 +273,11 @@ module Hadar
       rebuild_slides(contents, gaps)
       slide(to)
     end
+
+    # Takes back the last change, up to the last load from the file. Returns the index of the
+    # first slide that changed, or nil when there is nothing to take back.
+    def undo = step_history(@undo_sources, @redo_sources)
+    def redo = step_history(@redo_sources, @undo_sources)
 
     def resolve_image_path(path)
       raise TypeError, "image path must be a String" unless path.is_a?(String)
@@ -354,7 +363,40 @@ module Hadar
         raise Error, "slide content must not contain a slide break or hide the next one"
       end
 
+      apply_edit(updated_document, updated_slides)
+    end
+
+    # Typing changes the deck at every key, so consecutive changes to one slot are one undo step.
+    def apply_edit(updated_document, updated_slides, typed_in: nil)
+      unless typed_in && typed_in == @typed_in
+        @undo_sources = [*@undo_sources, document.source].last(MAX_UNDO)
+      end
+      @redo_sources = []
+      @typed_in = typed_in
       @document, @slides = updated_document, updated_slides
+    end
+
+    def clear_history
+      @undo_sources, @redo_sources, @typed_in = [], [], nil
+    end
+
+    def step_history(from, to)
+      return if from.empty?
+
+      before = slide_nodes_source
+      updated_document = Beid::Document.parse(from.last)
+      updated_slides = build_slides(updated_document).freeze
+      to << document.source
+      from.pop
+      @typed_in = nil
+      @document, @slides = updated_document, updated_slides
+      after = slide_nodes_source
+      changed = (0...[before.length, after.length].max).find { |index| before[index] != after[index] }
+      [changed.to_i, length - 1].min.clamp(0..)
+    end
+
+    def slide_nodes_source
+      slides.map { |entry| entry.nodes.map { |node| document.source.byteslice(node.range) } }
     end
 
     def validate_slot!(slot)
@@ -421,7 +463,7 @@ module Hadar
       updated_slot = updated_slides.fetch(slot.slide_index).slot(slot.name)
       yield updated_slot if block_given?
 
-      @document, @slides = updated_document, updated_slides
+      apply_edit(updated_document, updated_slides)
       updated_slot
     end
 

@@ -83,6 +83,8 @@ module Hadar
     def duplicate_slide: (Integer index) -> Slide
     def delete_slide: (Integer index) -> Deck
     def move_slide: (Integer from, Integer to) -> Slide
+    def undo: () -> Integer?
+    def redo: () -> Integer?
     def resolve_image_path: (String path) -> String
     def save: (?String path, ?overwrite: bool) -> Deck
     def external_change?: () -> bool
@@ -147,6 +149,8 @@ module Hadar
     def duplicate_slide: () -> Slide
     def delete_slide: () -> Slide
     def move_slide: (Integer offset) -> Slide
+    def undo: () -> Slide?
+    def redo: () -> Slide?
     def save: (?String path, ?overwrite: bool) -> Deck
     def selected_slot: () -> Slot?
     def select_slot: (String | Symbol name) -> Slot

@@ -48,6 +48,11 @@ module Hadar
         .bind("cmd-k", :toggle_command_palette)
         .bind("ctrl-s", :save)
         .bind("cmd-s", :save)
+        .bind("ctrl-z", :undo, context: "!in_text_field")
+        .bind("cmd-z", :undo, context: "!in_text_field")
+        .bind("ctrl-shift-z", :redo, context: "!in_text_field")
+        .bind("cmd-shift-z", :redo, context: "!in_text_field")
+        .bind("ctrl-y", :redo, context: "!in_text_field")
         .bind("esc", :escape)
     end
 
@@ -169,6 +174,9 @@ module Hadar
       target = (current_index! + offset).clamp(0, deck.length - 1)
       restructure(target) { deck.move_slide(selected_index, target) }
     end
+
+    def undo = show_restored(deck.undo)
+    def redo = show_restored(deck.redo)
 
     def save(path = nil, overwrite: false)
       path ? deck.save(path, overwrite: overwrite) : deck.save(overwrite: overwrite)
@@ -348,6 +356,17 @@ module Hadar
       deck.slide(index)
     end
 
+    def show_restored(index)
+      return unless index
+
+      @selected_slot_name = nil unless index == selected_index
+      @selected_index = index
+      deck_reloaded
+      presenter.go_to(selected_index) if selected_index
+      begin_slide_transition
+      selected_index && deck.slide(selected_index)
+    end
+
     def poll_watcher
       return false if @watcher.nil? || @clock.call < @retry_reload_at
 
@@ -462,6 +481,10 @@ module Hadar
         toggle_command_palette if target == :main
       when :save
         save
+      when :undo
+        undo
+      when :redo
+        self.redo
       when :escape
         if @command_palette&.open?
           @command_palette.close
@@ -498,6 +521,8 @@ module Hadar
         "Delete slide" => ->(*) { delete_slide },
         "Move slide up" => ->(*) { move_slide(-1) },
         "Move slide down" => ->(*) { move_slide(1) },
+        "Undo" => ->(*) { undo },
+        "Redo" => ->(*) { self.redo },
         "Save" => ->(*) { save },
         "Export PDF…" => ->(*) { prompt_save_path("pdf") { |path| export_pdf(path) } },
         "Export PNG sequence…" => ->(*) { prompt_png_sequence_directory },
