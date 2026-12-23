@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "tmpdir"
 
 RSpec.describe "slide operations" do
   let(:source) { "---\ntheme: dark\n---\n\n# One\n\n---\n\n# Two\n\n<!-- notes: say it -->\n\n***\n\n# Three\n" }
@@ -51,7 +52,7 @@ RSpec.describe "slide operations" do
     expect(deck.document.source).to eq(source)
   end
 
-  it "offers the operations in the command palette" do
+  it "offers the operations and PDF export in the command palette" do
     app = Hadar::Application.new(deck, watch: false)
     window = Zaniah::Platform.open_window(backend: :headless, width: 320, height: 200)
     app.attach(main_window: window)
@@ -66,6 +67,13 @@ RSpec.describe "slide operations" do
     expect([app.selected_index, titles(deck)]).to eq([2, %w[One Two Three]])
     run.call("Duplicate slide")
     expect([app.selected_index, titles(deck)]).to eq([3, %w[One Two Three Three]])
+
+    Dir.mktmpdir do |directory|
+      window.define_singleton_method(:prompt_for_paths) { |**| [File.join(directory, "slides")] }
+      run.call("Export PDF…")
+      expect(app.notice).to be_nil
+      expect(File.binread(File.join(directory, "slides.pdf"))).to start_with("%PDF-")
+    end
   ensure
     app&.close
     window&.close

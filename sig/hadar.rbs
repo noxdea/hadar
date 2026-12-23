@@ -140,6 +140,7 @@ module Hadar
     def command_palette: () -> CommandPalette?
     def export_png_sequence: (String directory, ?width: Integer, ?height: Integer) -> Array[String]
     def export_apng: (String path, ?width: Integer, ?height: Integer, ?duration_ms: Integer, ?loop: Integer, ?overwrite: bool) -> String
+    def export_pdf: (String path, ?font: String | Okab::Font | Alhena::Font | nil) -> String
     def insert_slide: (?String markdown) -> Slide
     def duplicate_slide: () -> Slide
     def delete_slide: () -> Slide

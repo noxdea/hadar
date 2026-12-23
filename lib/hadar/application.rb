@@ -146,6 +146,10 @@ module Hadar
         duration_ms: duration_ms, loop: loop, overwrite: overwrite)
     end
 
+    def export_pdf(path, font: nil)
+      Export::PDF.write(deck, path, font: font)
+    end
+
     def insert_slide(markdown = "# New slide")
       index = selected_index ? selected_index + 1 : 0
       restructure(index) { deck.insert_slide(markdown, at: index) }
@@ -495,8 +499,9 @@ module Hadar
         "Move slide up" => ->(*) { move_slide(-1) },
         "Move slide down" => ->(*) { move_slide(1) },
         "Save" => ->(*) { save },
+        "Export PDF…" => ->(*) { prompt_save_path("pdf") { |path| export_pdf(path) } },
         "Export PNG sequence…" => ->(*) { prompt_png_sequence_directory },
-        "Export APNG…" => ->(*) { prompt_apng_path }
+        "Export APNG…" => ->(*) { prompt_save_path("apng") { |path| export_apng(path, overwrite: true) } }
       }.transform_values { |command| ->(*) { run_command(&command) } }
     end
 
@@ -509,16 +514,15 @@ module Hadar
       export_png_sequence(directory) if directory && !directory.empty?
     end
 
-    def prompt_apng_path
+    def prompt_save_path(extension)
       unless @main_window.respond_to?(:prompt_for_paths)
-        raise Error, "this window backend cannot choose a file; call export_apng(path)"
+        raise Error, "this window backend cannot choose a file; call export_#{extension}(path)"
       end
 
       path = @main_window.prompt_for_paths(save: true).first
       return unless path && !path.empty?
 
-      path = "#{path}.apng" if File.extname(path).empty?
-      export_apng(path, overwrite: true)
+      yield File.extname(path).empty? ? "#{path}.#{extension}" : path
     end
 
     def slot_editor_for_selected_slide

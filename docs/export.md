@@ -42,6 +42,9 @@ PDF uses the same element tree as the PNG renderer, with searchable text and
 one 16:9 page per slide. Local PNG and JPEG images are embedded. Remote images
 and other image formats are rejected.
 
+From an application instance, call `app.export_pdf("slides.pdf")` or choose
+**Export PDF…** in the command palette.
+
 `PDF.write` replaces an existing destination. Use a new output path when you
 need to keep a previous export. `PDF.render(deck, font: ...)` returns PDF
 bytes if your application manages file writing itself.

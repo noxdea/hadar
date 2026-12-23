@@ -4,6 +4,7 @@
 
 - Draw bold, italic, code, links, and strikethrough on slides and in every export, and indent nested lists.
 - Add `Deck#insert_slide`, `#duplicate_slide`, `#move_slide`, and `#delete_slide`, with matching `Application` methods and palette commands.
+- Add `Application#export_pdf` and an Export PDF command to the palette.
 - Show thumbnails as scaled-down slides instead of the top-left corner at full size.
 - Draw the open slide's tables, code, and images in the preview instead of over its thumbnail.
 - Clip content that is wider than its column or table cell instead of drawing it over the next one.
