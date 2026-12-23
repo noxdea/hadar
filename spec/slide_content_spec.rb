@@ -55,6 +55,16 @@ RSpec.describe "slide content" do
     expect(visible_text(deck.slide(0))).to eq(["T", "First", "second line"])
   end
 
+  it "accepts a URL typed one character at a time in the slot editor" do
+    deck = Hadar::Deck.parse("# T\n\nSee\n")
+    errors = []
+    editor = deck.slide(0).slot(:body).rich_text { |error| errors << error }
+    " https://a.test/b_c or d@e.test, ok".each_char { |character| editor.insert(editor.text.bytesize, character) }
+
+    expect(errors.last).to be_nil
+    expect(deck.document.source).to eq("# T\n\nSee https://a.test/b_c or d@e.test, ok\n")
+  end
+
   it "keeps the text that shares a line with the end of a comment" do
     noted = slide("# T\n\n<!-- notes:\nSay this\n--> Shown\n\nMore\n")
 
@@ -67,6 +77,13 @@ RSpec.describe "slide content" do
   it "titles a slide by its heading when the layout has no title slot" do
     expect(slide("# Who said it\n\n> Quote\n\nMe\n").title).to eq("Who said it")
     expect(slide("> Quote\n").title).to eq("")
+  end
+
+  it "draws every block of a footnote on its own line" do
+    content = slide("# T\n\nText[^1]\n\n[^1]: note\n\n    more\n")
+
+    expect(visible_text(content)).to eq(%w[T Text note more])
+    expect(content.slot(:body).text.chomp).to eq("Text\nnote\nmore")
   end
 
   it "never shows HTML comments on a slide" do

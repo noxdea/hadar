@@ -13,7 +13,7 @@
 - Keep hard line breaks, hide HTML comments, and ignore front matter, comments, and link definitions when inferring a layout.
 - Draw a line ending inside a paragraph as a space, as Markdown does, and write a newline typed in the slot editor as a hard break.
 - Show the text that follows a speaker-notes comment or another HTML comment on the same line.
-- Title a quote slide by its heading.
+- Title a quote slide by its heading, and draw every block of a footnote.
 - Draw every image in any layout at its own aspect ratio, and keep the text that shares a paragraph with an image.
 - Keep aligned, padded, and wrapped table cells inside their columns, and give both columns of a two-column slide the same width.
 - Expand tabs in code blocks, and report table text that a PDF font cannot draw.

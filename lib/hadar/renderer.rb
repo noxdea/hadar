@@ -376,6 +376,10 @@ module Hadar
             collect_lines(slot, child, style, nested, lines)
           end
         end
+      when :footnote_definition
+        inline, blocks = Slot.footnote_parts(source_node)
+        inline.each { |child| collect_lines(slot, child, style, depth, lines) }
+        each_on_own_line.call(blocks) { |child, _index| collect_lines(slot, child, style, depth, lines) }
       when :block_quote
         each_on_own_line.call(source_node.children) { |child, _index| collect_lines(slot, child, style, depth, lines) }
       when :code_block, :html_block, :table

@@ -20,6 +20,11 @@ module Hadar
       html.gsub(/<!--(?:(?!-->).)*(?:-->[ \t]*|\z)/m, "")
     end
 
+    # A footnote definition holds the inline nodes of its first paragraph, then its other blocks.
+    def self.footnote_parts(node)
+      node.children.partition { |child| child.range.begin < node.attributes.fetch(:content_range).end }
+    end
+
     def initialize(name:, nodes:, document:, deck:, slide_index:)
       @name = name.to_sym
       @nodes = nodes.freeze
@@ -149,6 +154,9 @@ module Hadar
       when :task_checkbox then ""
       when :code_block then node.attributes.fetch(:text, "")
       when :html_block then self.class.without_comments(node.attributes.fetch(:text, ""))
+      when :footnote_definition
+        inline, blocks = self.class.footnote_parts(node)
+        [inline.map { |child| plain_text(child) }.join, *blocks.map { |child| plain_text(child) }].reject(&:empty?).join("\n")
       when :ordered_list, :list
         node.children.each_with_index.map { |item, index| list_item_text(item, index) }.join("\n")
       when :table

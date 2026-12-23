@@ -30,6 +30,7 @@ module Hadar
     def text_for: (Beid::Node node) -> String
     def self.list_marker: (Beid::Node item, Integer index) -> String
     def self.without_comments: (String html) -> String
+    def self.footnote_parts: (Beid::Node node) -> [Array[Beid::Node], Array[Beid::Node]]
     def image_path: () -> String?
     def resolved_image_path: () -> String?
     def resolved_image_path_for: (Beid::Node node) -> String

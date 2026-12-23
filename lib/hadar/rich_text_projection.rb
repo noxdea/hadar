@@ -80,7 +80,9 @@ module Hadar
       when :emphasis
         children(node.children, style.merge(italic: true), wrappers + [[:italic, node]], list_level, parent_item)
       when :link
-        children(node.children, style.merge(link: node.attributes.fetch(:destination)), wrappers, list_level, parent_item)
+        # A URL without markers becomes a link while it is typed, which must not look like a restyling.
+        style = style.merge(link: node.attributes.fetch(:destination)) if node.marker
+        children(node.children, style, wrappers, list_level, parent_item)
       when :paragraph, :heading
         children(node.children, style, wrappers, list_level, parent_item)
       when :block_quote
