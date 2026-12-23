@@ -27,7 +27,8 @@ module Hadar
     def empty?: () -> bool
     def markdown: () -> String
     def text: () -> String
-    def text_for: (Beid::Node node, ?alt: bool) -> String
+    def text_for: (Beid::Node node) -> String
+    def self.list_marker: (Beid::Node item, Integer index) -> String
     def image_path: () -> String?
     def resolved_image_path: () -> String?
     def resolved_image_path_for: (Beid::Node node) -> String

@@ -9,6 +9,7 @@ description: Split slides, choose semantic layouts, and opt in to positioned blo
 - [Slide boundaries](#slide-boundaries)
 - [Templates and slots](#templates-and-slots)
 - [Automatic selection](#automatic-selection)
+- [Text styles and long slides](#text-styles-and-long-slides)
 - [Two-column slides](#two-column-slides)
 - [Images, quotes, and code](#images-quotes-and-code)
 - [Freeform placement](#freeform-placement)
@@ -74,6 +75,14 @@ Without a layout comment, Hadar selects the first matching case:
 
 A slide with fenced code plus prose or a table uses `title+body`, keeping the
 mixed content visible.
+
+## Text styles and long slides
+
+Slides and exports draw bold, italic, inline code, links, and strikethrough
+outside tables, and indent nested lists. Emphasis uses the theme's accent color
+when the font has no bold or italic face, such as with a font passed to PDF
+export. Text keeps its size: content that does not fit runs off the end of the
+slide, so split a long slide with another break.
 
 ## Two-column slides
 

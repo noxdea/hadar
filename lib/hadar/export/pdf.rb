@@ -8,6 +8,31 @@ module Hadar
     class PDF
       WIDTH, HEIGHT = 960, 540
 
+      # Styled faces come from the font database, which also lists fonts that Okab cannot
+      # embed and faces with fewer glyphs than the base font.
+      class FontRenderer < Renderer
+        def self.missing_glyph(face, text)
+          text.codepoints.find do |codepoint|
+            next false if codepoint == 0x0a || (0xfe00..0xfe0f).cover?(codepoint) || (0xe0100..0xe01ef).cover?(codepoint)
+
+            face.glyph_id(codepoint).zero?
+          end
+        end
+
+        def initialize(base)
+          super()
+          @base = base
+        end
+
+        private
+
+        def font_for(family, text, **)
+          font = super
+          font.cff? || self.class.missing_glyph(font, text) ? @base : font
+        end
+      end
+      private_constant :FontRenderer
+
       def self.render(deck, font: nil)
         new(deck, font: font).render
       end
@@ -22,14 +47,14 @@ module Hadar
 
         @deck = deck
         @font = load_font(font)
+        @renderer = font ? Renderer.new(font: @font.face) : FontRenderer.new(@font.face)
       end
 
       def render
         document = Okab::Document.new(title: @deck.slides.first&.title, creator: "Hadar")
-        renderer = Renderer.new(font: @font.face)
         @deck.slides.each do |slide|
-          ensure_glyphs!(renderer.describe(slide))
-          vector = Zaniah::Vector.record(width: WIDTH, height: HEIGHT) { renderer.build(slide) }
+          ensure_glyphs!(@renderer.describe(slide))
+          vector = Zaniah::Vector.record(width: WIDTH, height: HEIGHT) { @renderer.build(slide) }
           page = document.page(width: WIDTH, height: HEIGHT)
           Okab::ZaniahVector.draw(page, vector)
           document.outline(slide.title, page: page) unless slide.title.empty?
@@ -60,18 +85,10 @@ module Hadar
       def ensure_glyphs!(node)
         texts = node.type == :table ? node.props.fetch(:rows).flatten : [node.props[:text]].compact
         texts.each do |text|
-          missing = text.codepoints.find do |codepoint|
-            next false if codepoint == 0x0a || variation_selector?(codepoint)
-
-            @font.face.glyph_id(codepoint).zero?
-          end
+          missing = FontRenderer.missing_glyph(@font.face, text)
           raise Error, "PDF font does not contain U+#{missing.to_s(16).upcase}; provide a font that covers the deck text" if missing
         end
         node.children.each { |child| ensure_glyphs!(child) }
-      end
-
-      def variation_selector?(codepoint)
-        (0xfe00..0xfe0f).cover?(codepoint) || (0xe0100..0xe01ef).cover?(codepoint)
       end
     end
   end

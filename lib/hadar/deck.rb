@@ -162,7 +162,8 @@ module Hadar
         raise ArgumentError, "code contains a line that would terminate its fenced block"
       end
 
-      updated_document = Beid::Editing.edit_range(document, code, range, replacement)
+      indent = document.source.byteslice(code.range)[/\A */]
+      updated_document = Beid::Editing.edit_range(document, code, range, replacement.gsub(/^(?=[^\r\n])/, indent))
       update_slot_document(slot, updated_document) do |updated_slot|
         updated_code = updated_slot.nodes.select { |node| node.type == :code_block }.fetch(block)
         unless updated_code.attributes[:info] == code.attributes[:info] && updated_slot.text_for(updated_code) == replacement

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Draw bold, italic, code, links, and strikethrough on slides and in every export, and indent nested lists.
+- Clip content that is wider than its column or table cell instead of drawing it over the next one.
+- Let a slide with too much content run off its end instead of drawing its blocks over each other.
+- Read code nested in lists and quotes without the surrounding markers, and keep fence indentation when editing indented code.
 - Keep hard line breaks, hide HTML comments, and ignore front matter, comments, and link definitions when inferring a layout.
 - Draw every image in any layout at its own aspect ratio, and keep the text that shares a paragraph with an image.
 - Keep aligned, padded, and wrapped table cells inside their columns, and give both columns of a two-column slide the same width.

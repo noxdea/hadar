@@ -60,7 +60,7 @@ module Hadar
     end
 
     def compact_text(element)
-      element.wrap(:none) if element.is_a?(Zaniah::Text)
+      element.wrap(:none) if element.respond_to?(:wrap)
       element.children.each { |child| compact_text(child) }
       element
     end

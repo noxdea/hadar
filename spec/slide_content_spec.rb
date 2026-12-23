@@ -143,4 +143,49 @@ RSpec.describe "slide content" do
     expect(tokens).not_to include("\t")
     expect(tokens.delete("|")).to eq("if x {    y()    z() // c}")
   end
+
+  it "draws inline Markdown styles and indents nested lists" do
+    markdown = "# A *styled* title\n\nSome **bold**, `code`, ~~old~~ and [a link](https://example.test).\n\n- one\n  - two\n"
+    content = slide(markdown)
+    text_nodes = flatten(Hadar::Renderer.new.describe(content)).select { |node| node.type == :text }
+    expect(text_nodes.map { |node| node.props[:text] })
+      .to eq(["A styled title", "Some bold, code, old and a link.", "• one", "• two"])
+
+    runs, = render(content)
+    position = ->(text) { runs.find { |run| run[2].include?(text) } }
+    accent = Zaniah::Color.parse(content.theme.colors.fetch("accent"))
+    expect(Zaniah::Color.parse(position.call("a link")[3])).to eq(accent)
+    expect(Zaniah::Color.parse(position.call("Some")[3])).not_to eq(accent)
+    expect(position.call("two").first).to be > position.call("one").first
+  end
+
+  it "keeps bold text visible with a font that has no bold face" do
+    font = Alhena::Font.open(File.join(Gem.loaded_specs.fetch("zaniah").gem_dir, "assets/fonts/Abel-Regular.ttf"))
+    content = slide("Plain **bold** text\n")
+    runs, = render(content, renderer: Hadar::Renderer.new(font: font))
+
+    colors = runs.map { |run| [run[2].strip, Zaniah::Color.parse(run[3])] }.to_h
+    expect(colors.fetch("bold")).not_to eq(colors.fetch("Plain"))
+  end
+
+  it "lets a full slide run off its end instead of drawing its blocks over each other" do
+    lines = Array.new(30) { |index| "Line #{index}" }
+    runs, = render(slide("# T\n\n#{lines.join("\n\n")}\n"))
+    tops = runs.map { |run| run[1] }
+
+    expect(tops.each_cons(2).map { |above, below| below - above }.min).to be >= 36
+  end
+
+  it "reads code nested in lists and quotes without the surrounding markers" do
+    expect(visible_text(slide("# T\n\n- item\n\n  ```ruby\n  a\n    b\n  ```\n"))).to eq(["T", "• item", "a", "  b"])
+    expect(slide("> ```\n> quoted\n> ```\n").slot(:quote).text).to eq("quoted\n")
+  end
+
+  it "keeps the fence indentation when it replaces indented code" do
+    deck = Hadar::Deck.parse("# T\n\n  ```ruby\n  a\n  ```\n")
+    deck.slide(0).slot(:code).replace_code("x\n\n  y")
+
+    expect(deck.document.source).to eq("# T\n\n  ```ruby\n  x\n\n    y\n  ```\n")
+    expect(deck.slide(0).slot(:code).text).to eq("x\n\n  y\n")
+  end
 end

@@ -90,14 +90,7 @@ module Hadar
         items = node.children.each_with_index.map do |item, index|
           @list_context[item.object_id] = {level: level, list: node, previous: node.children[index - 1],
             parent: parent_item}
-          marker = if item.attributes[:task]
-            item.attributes[:checked] ? "☑ " : "☐ "
-          elsif item.attributes[:ordered]
-            "#{item.attributes[:start] || index + 1}. "
-          else
-            "• "
-          end
-          [[marker, item, {}, [], item, level], *project(item, style, wrappers, level, item)]
+          [[Slot.list_marker(item, index), item, {}, [], item, level], *project(item, style, wrappers, level, item)]
         end
         join(items, "\n")
       when :list_item

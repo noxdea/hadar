@@ -36,10 +36,23 @@ module Hadar
       def inset(node) = (node.style[:padding] + node.style[:border]) * 2
     end
 
+    # Zaniah's rich text always wraps, which is slow for thumbnails that show one line of it.
+    class StyledText < Zaniah::UI::RichText
+      def wrap(mode) = (@single_line = mode == :none; self)
+
+      def build(cx)
+        return super unless @single_line
+
+        Zaniah::Element.new.flex_row.children(runs.map do |run|
+          Zaniah::Text.new(run[:text], size: run[:size], color: run[:color], font: run[:font]).style(flex_shrink: 0)
+        end)
+      end
+    end
+
     MAX_CACHED_IMAGE_BYTES = 256 * 1024 * 1024
     MAX_CACHED_CODE_BLOCKS = 64
     TAB_COLUMNS = 4
-    private_constant :FittedImage, :EqualColumns, :MAX_CACHED_IMAGE_BYTES, :MAX_CACHED_CODE_BLOCKS, :TAB_COLUMNS
+    private_constant :FittedImage, :EqualColumns, :StyledText, :MAX_CACHED_IMAGE_BYTES, :MAX_CACHED_CODE_BLOCKS, :TAB_COLUMNS
 
     def initialize(font: nil)
       @font_db = nil
@@ -53,11 +66,12 @@ module Hadar
     def describe(slide)
       raise TypeError, "slide must be a Hadar::Slide" unless slide.is_a?(Slide)
 
-      children = Array(content_for(slide)).compact
+      theme = slide.theme
+      children = Array(content_for(slide, theme)).compact
       Zaniah::Describe::Node.new(:slide, {
-        background: slide_theme(slide).colors.fetch("background"),
-        margin: slide_theme(slide).spacing.fetch("margin"),
-        gap: slide_theme(slide).spacing.fetch("gap")
+        background: theme.colors.fetch("background"),
+        margin: theme.spacing.fetch("margin"),
+        gap: theme.spacing.fetch("gap")
       }, children, "slide-#{slide.index}")
     end
 
@@ -90,13 +104,22 @@ module Hadar
             .children(children)
         end
         node :columns, props: {gap: :number} do |props, children|
+          children[0...-1].each(&:overflow_hidden)
           EqualColumns.new.flex_row.style(gap: props.fetch(:gap)).children(children.map(&:flex_1))
         end
         node :text, props: {text: :string, size: :number, color: :string,
-          family: :string}, children: :none do |props, _children|
-          font = db.send(:font, props.fetch(:family))
-          Zaniah::Text.new(props.fetch(:text), size: props.fetch(:size),
-            color: props.fetch(:color), font: font, wrap: :word)
+          family: :string, indent: :number, runs: :array}, children: :none do |props, _children|
+          text = if props[:runs]
+            StyledText.new(props[:runs].map { |run| db.send(:styled_run, run, props) }, selectable: false)
+              .style(font_size: props.fetch(:size))
+          else
+            Zaniah::Text.new(props.fetch(:text), size: props.fetch(:size), color: props.fetch(:color),
+              font: db.send(:font_for, props.fetch(:family), props.fetch(:text)), wrap: :word)
+          end
+          # A full slide runs off its end; shrinking the blocks would draw them over each other.
+          next text.style(flex_shrink: 0) unless props[:indent]
+
+          EqualColumns.new.flex_row.style(padding_left: props[:indent], flex_shrink: 0).child(text.flex_1)
         end
         node :image, props: {path: :string}, children: :none do |props, _children|
           path = props.fetch(:path)
@@ -112,34 +135,52 @@ module Hadar
             cells = row.each_with_index.map do |value, column|
               alignment = {left: :start, center: :center, right: :end}[props.fetch(:alignments)[column]] || :start
               color = row_index.zero? ? props.fetch(:header_color) : props.fetch(:text_color)
-              Zaniah::Element.new.flex_1.p(6).border(1).border_color(props.fetch(:border_color))
+              Zaniah::Element.new.flex_1.overflow_hidden.p(6).border(1).border_color(props.fetch(:border_color))
                 .child(Zaniah::Text.new(value, size: props.fetch(:size), color: color,
-                  font: db.send(:font, props.fetch(:family)), wrap: :word, align: alignment))
+                  font: db.send(:font_for, props.fetch(:family), value), wrap: :word, align: alignment))
             end
             EqualColumns.new.flex_row.w_full.children(cells)
           end
-          Zaniah::Element.new.flex_col.w_full.children(rows)
+          Zaniah::Element.new.flex_col.w_full.style(flex_shrink: 0).children(rows)
         end
         node :code_block, props: {language: :string} do |_props, children|
-          Zaniah::Element.new.flex_col.w_full.children(children)
+          Zaniah::Element.new.flex_col.w_full.style(flex_shrink: 0).children(children)
         end
         node :code_line, props: {} do |_props, children|
           Zaniah::Element.new.flex_row.children(children)
         end
         node :code_token, props: {text: :string, color: :string, size: :number}, children: :none do |props, _children|
           Zaniah::Text.new(props.fetch(:text), size: props.fetch(:size), color: props.fetch(:color),
-            font: db.send(:font, "monospace"), wrap: :none)
+            font: db.send(:font_for, "monospace", props.fetch(:text)), wrap: :none).style(flex_shrink: 0)
         end
       end
     end
 
-    def font(family)
+    def font_for(family, _text, bold: false, italic: false)
       return @font_override if @font_override
 
-      @fonts[family] ||= begin
-        @font_db ||= Zaniah::TextSystem::FontDB.new
-        @font_db.find(family: family == "sans-serif" ? nil : family)
+      @font_db ||= Zaniah::TextSystem::FontDB.new
+      font = @fonts[family] ||= @font_db.find(family: family == "sans-serif" ? nil : family)
+      return font unless bold || italic
+
+      @fonts[[family, bold, italic]] ||= @font_db.find(family: font.family, weight: bold ? 700 : 400,
+        style: italic ? :italic : :normal)
+    end
+
+    def styled_run(run, props)
+      text, theme_accent, theme_muted = run.values_at(:text, :accent, :muted)
+      family = run[:code] ? "monospace" : props.fetch(:family)
+      plain = font_for(family, text)
+      font = font_for(family, text, bold: !!run[:bold], italic: !!run[:italic])
+      style = {text: text, size: props.fetch(:size), font: font, color: props.fetch(:color)}
+      # Emphasis stays visible with fonts that have no bold or italic face.
+      style[:color] = theme_accent if run[:link] || ((run[:bold] || run[:italic]) && font.equal?(plain))
+      style[:link] = run[:link] if run[:link]
+      if run[:strikethrough]
+        style[:color] = theme_muted
+        style[:strikethrough] = true if Zaniah::UI::RichText::STYLE_KEYS.include?(:strikethrough)
       end
+      style
     end
 
     # Slides are rebuilt for every frame, and GPU backends keep an upload per texture they
@@ -153,9 +194,10 @@ module Hadar
       image.dup
     end
 
-    def content_for(slide)
-      theme = slide_theme(slide)
+    def content_for(slide, theme)
       gap = theme.spacing.fetch("gap")
+      muted = theme.colors.fetch("muted")
+      title_size = theme.font.fetch("title_size")
       case slide.layout
       when :freeform
         slide.placements.map do |name, (x, y, width, height)|
@@ -164,44 +206,41 @@ module Hadar
           children = if entry.type == :image
             [image_node(slot, entry)]
           elsif entry.type == :heading
-            [text_node(slot.text, theme.font.fetch("title_size"), theme),
-              *images_in(entry).map { |image| image_node(slot, image) }]
+            render_blocks(slot, theme, size: title_size)
           else
             render_blocks(slot, theme)
           end
-          node(:placed, {x: x, y: y, width: width, height: height}, children.compact,
+          node(:placed, {x: x, y: y, width: width, height: height}, children,
             "slide-#{slide.index}-#{name}")
         end
       when :title
-        stack([
-          text_node(slide.slot(:title).text, theme.font.fetch("title_size"), theme),
-          text_node(slide.slot(:subtitle).text, theme.font.fetch("body_size"), theme, color: theme.colors.fetch("muted"))
-        ].reject(&:nil?), gap)
+        stack([*title_nodes(slide, theme), *render_blocks(slide.slot(:subtitle), theme, color: muted)], gap)
       when :two_column
-        heading = text_node(slide.slot(:title).text, theme.font.fetch("title_size"), theme)
         columns = node(:columns, {gap: gap}, [
           stack(render_blocks(slide.slot(:left), theme), gap),
           stack(render_blocks(slide.slot(:right), theme), gap)
         ])
-        [heading, columns].compact
+        [*title_nodes(slide, theme), columns]
       when :image_text
-        [text_node(slide.slot(:title).text, theme.font.fetch("title_size"), theme),
-          *render_blocks(slide.slot(:text), theme, except: slide.slot(:image).nodes),
-          *image_nodes(slide.slot(:image))].compact
+        images = slide.slot(:image)
+        [*title_nodes(slide, theme, except: images.nodes), *render_blocks(slide.slot(:text), theme, except: images.nodes),
+          *image_nodes(images)]
       when :full_bleed_image
         image_nodes(slide.slot(:image))
       when :quote
-        [*render_blocks(slide.slot(:quote), theme, size: theme.font.fetch("title_size")),
-          *render_blocks(slide.slot(:attribution), theme, color: theme.colors.fetch("muted"))]
+        [*render_blocks(slide.slot(:quote), theme, size: title_size),
+          *render_blocks(slide.slot(:attribution), theme, color: muted)]
       when :code
-        [text_node(slide.slot(:title).text, theme.font.fetch("title_size"), theme),
-          *render_blocks(slide.slot(:code), theme)].compact
+        [*title_nodes(slide, theme), *render_blocks(slide.slot(:code), theme)]
       when :blank
         []
       else
-        [text_node(slide.slot(:title).text, theme.font.fetch("title_size"), theme),
-          *render_blocks(slide.slot(:body), theme)].compact
+        [*title_nodes(slide, theme), *render_blocks(slide.slot(:body), theme)]
       end
+    end
+
+    def title_nodes(slide, theme, **options)
+      render_blocks(slide.slot(:title), theme, size: theme.font.fetch("title_size"), **options)
     end
 
     def render_blocks(slot, theme, except: [], **style)
@@ -217,7 +256,7 @@ module Hadar
           code_index += 1
           [result]
         else
-          [*text_nodes(slot.text_for(source_node, alt: false), theme, **style),
+          [*text_nodes(slot, source_node, theme, **style),
             *(images_in(source_node) - except).map { |image| image_node(slot, image) }]
         end
       end
@@ -289,18 +328,60 @@ module Hadar
       theme.colors.fetch("text")
     end
 
-    def text_nodes(text, theme, size: theme.font.fetch("body_size"), color: theme.colors.fetch("text"), family: theme.font.fetch("family"))
-      return [] if text.nil? || text.empty?
+    def text_nodes(slot, source_node, theme, size: theme.font.fetch("body_size"), color: theme.colors.fetch("text"))
+      lines = [[0, []]]
+      collect_lines(slot, source_node, {}, 0, lines)
+      lines.filter_map do |depth, runs|
+        text = runs.map { |run| run[:text] }.join
+        next if text.strip.empty?
 
-      text.split(/\n+/).reject { |part| part.strip.empty? }.map do |part|
-        text_node(part, size, theme, color: color, family: family)
+        props = {text: text, size: size, color: color, family: theme.font.fetch("family")}
+        props[:indent] = depth * size * 1.2 if depth.positive?
+        if runs.any? { |run| run.length > 1 }
+          colors = {accent: theme.colors.fetch("accent"), muted: theme.colors.fetch("muted")}
+          props[:runs] = runs.map { |run| run.merge(colors) }
+        end
+        node(:text, props, [])
       end
     end
 
-    def text_node(text, size, theme, color: theme.colors.fetch("text"), family: theme.font.fetch("family"))
-      return if text.nil? || text.empty?
-
-      node(:text, {text: text, size: size, color: color, family: family}, [])
+    # Splits a block into [list depth, styled runs] lines. Images are drawn after their block.
+    def collect_lines(slot, source_node, style, depth, lines)
+      add = ->(text, run_style = style) { lines.last.last << {text: text, **run_style} unless text.empty? }
+      each_on_own_line = lambda do |nodes, &block|
+        nodes.each_with_index do |child, index|
+          lines << [depth, []] unless index.zero? && lines.last.last.empty?
+          block.call(child, index)
+        end
+      end
+      case source_node.type
+      when :text then add.call(source_node.attributes.fetch(:text, ""))
+      when :code_span then add.call(source_node.attributes.fetch(:text, ""), style.merge(code: true))
+      when :linebreak, :softbreak then lines << [depth, []]
+      when :image then nil
+      when :strong, :emphasis, :strikethrough, :link
+        key = {strong: :bold, emphasis: :italic}.fetch(source_node.type, source_node.type)
+        style = style.merge(key => key == :link ? source_node.attributes.fetch(:destination) : true)
+        source_node.children.each { |child| collect_lines(slot, child, style, depth, lines) }
+      when :list, :ordered_list
+        each_on_own_line.call(source_node.children) do |item, index|
+          add.call(Slot.list_marker(item, index))
+          item.children.reject { |child| child.type == :task_checkbox }.each_with_index do |child, position|
+            nested = %i[list ordered_list].include?(child.type) ? depth + 1 : depth
+            lines << [nested, []] unless position.zero? && nested == depth
+            collect_lines(slot, child, style, nested, lines)
+          end
+        end
+      when :block_quote
+        each_on_own_line.call(source_node.children) { |child, _index| collect_lines(slot, child, style, depth, lines) }
+      when :code_block, :html_block, :table
+        run_style = source_node.type == :code_block ? style.merge(code: true) : style
+        slot.text_for(source_node).split(/\r\n|\r|\n/).each do |line|
+          lines << [depth, []] unless lines.last.last.empty?
+          add.call(line, run_style)
+        end
+      else source_node.children.each { |child| collect_lines(slot, child, style, depth, lines) }
+      end
     end
 
     def stack(children, gap)
@@ -321,7 +402,5 @@ module Hadar
       node(:image, {path: slot.resolved_image_path_for(image)}, [],
         "slide-#{slot.slide_index}-#{slot.name}-image-#{image.range.begin}")
     end
-
-    def slide_theme(slide) = slide.theme
   end
 end
