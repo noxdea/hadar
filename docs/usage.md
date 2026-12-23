@@ -62,6 +62,11 @@ Existing bullet and numbered list items support one-level indentation changes
 through `RichText#paragraph_style(..., level:)`. Changes preserve the list
 marker and must not reparent neighboring items.
 
+`rich_text` raises an error for an edit that Markdown cannot represent. Pass a
+block to keep the text in the editor instead; it receives the error, or `nil`
+once a later edit is written to the deck. The Hadar editor works this way and
+shows the reason beside the slot until the text can be saved.
+
 Edits that cross Markdown structure, add styles such as color or font size, or
 use other paragraph styles are rejected. Tables, fenced code, and
 strikethrough are not editable through the rich-text API; tables and fenced
@@ -134,6 +139,9 @@ To replace an existing destination deliberately, pass `overwrite: true`.
 `Application#save(path, overwrite: ...)` uses the same checks. This flag also
 bypasses the external-change protection, so resolve competing edits before
 using it.
+
+If a save, reload, or export fails, the editor stays open and shows the reason,
+which is also available as `Application#notice`.
 
 `Application` watches opened decks by default, keeps the selected slide index
 when possible, and rebuilds editors after a successful external reload. Local

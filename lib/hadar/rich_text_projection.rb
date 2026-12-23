@@ -3,6 +3,26 @@
 module Hadar
   class RichTextProjection
     Segment = Data.define(:start, :finish, :text, :node, :style, :wrappers, :list_item, :list_level)
+
+    # Runs name their font family; Zaniah's text system draws only with loaded fonts.
+    module NamedFonts
+      private
+
+      def font_for(style, cx)
+        family = style[:font]
+        return super unless family.is_a?(String)
+        return super(style.except(:font), cx) unless cx.text_system.respond_to?(:font_db)
+
+        cx.text_system.font_db.find(family: family, weight: style[:bold] ? 700 : 400,
+          style: style[:italic] ? :italic : :normal)
+      end
+    end
+
+    class Editor < Zaniah::UI::RichText
+      def build(cx) = super.extend(NamedFonts)
+    end
+    private_constant :NamedFonts, :Editor
+
     attr_reader :document, :text, :segments, :list_context, :paragraph_styles
 
     def initialize(slot)
@@ -29,7 +49,7 @@ module Hadar
 
     def build(editable: true)
       runs = @parts.map { |part, _node, style, _wrappers, _item, _level| {text: part, **style} }
-      value = Zaniah::UI::RichText.new(runs, selectable: true, editable: editable)
+      value = Editor.new(runs, selectable: true, editable: editable)
       line_start = 0
       @paragraph_styles.each_with_index do |style, index|
         line_end = @text.b.index("\n".b, line_start) || @text.bytesize

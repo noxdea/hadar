@@ -64,7 +64,9 @@ module Hadar
       @deck.replace_text(self, text)
     end
 
-    def rich_text(editable: true)
+    # Edits that Markdown cannot represent raise from the editor's edit methods. Given a
+    # block, the editor keeps the text and yields the error, or nil once an edit is written.
+    def rich_text(editable: true, &on_result)
       value = RichTextProjection.new(self).build(editable: editable)
       return value unless editable
 
@@ -74,6 +76,11 @@ module Hadar
 
         deck.slide(slide_index).slot(name).replace_rich_text(rich_text)
         source_document = deck.document
+        on_result&.call(nil)
+      rescue Error, ArgumentError => error
+        raise unless on_result
+
+        on_result.call(error)
       end
       value
     end

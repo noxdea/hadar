@@ -6,6 +6,9 @@
 - Draw every image in any layout at its own aspect ratio, and keep the text that shares a paragraph with an image.
 - Keep aligned, padded, and wrapped table cells inside their columns, and give both columns of a two-column slide the same width.
 - Expand tabs in code blocks, and report table text that a PDF font cannot draw.
+- Keep the editor running when an edit, save, reload, export, or slide preview fails, and show the reason beside the slot.
+- Let text that only becomes valid Markdown as typing continues, such as a trailing space, stay in the editor.
+- Draw inline code in the slot editor instead of raising an error.
 
 ## 0.4.0 - 2026-09-24
 

@@ -3,7 +3,22 @@
 # APP-SPECIFIC: presenter commands and keymap remain local; Q6 found no shared three-app contract.
 module Hadar
   class Application
-    attr_reader :deck, :renderer, :presenter, :selected_index, :selected_slot_name, :slide_list, :keymap, :body_editor
+    RELOAD_RETRY_SECONDS = 1.0
+
+    # Keeps the editor usable when a slide cannot be drawn, such as one with a missing image.
+    class Preview
+      def initialize(renderer) = @renderer = renderer
+
+      def build(slide)
+        @renderer.build(slide)
+      rescue Error => error
+        Zaniah::UI::Label.new("Slide #{slide.index + 1} cannot be rendered: #{error.message}", wrap: :word)
+      end
+    end
+    private_constant :RELOAD_RETRY_SECONDS, :Preview
+
+    attr_reader :deck, :renderer, :presenter, :selected_index, :selected_slot_name, :slide_list, :keymap, :body_editor,
+      :notice
 
     def self.presenter_display(displays)
       unless displays.is_a?(Array) && displays.all? { |display| display.is_a?(Zaniah::Platform::Display) }
@@ -46,7 +61,8 @@ module Hadar
       @keymap = keymap || self.class.default_keymap(clock: clock)
       @selected_index = deck.empty? ? nil : 0
       @selected_slot_name = default_slot_name(deck.slide(@selected_index)) if @selected_index
-      @presenter = Presenter.new(deck, renderer: renderer, clock: clock)
+      @preview = Preview.new(renderer)
+      @presenter = Presenter.new(deck, renderer: @preview, clock: clock)
       @windows = []
       @main_window = @presenter_window = nil
       @owned_presenter_window = nil
@@ -63,6 +79,8 @@ module Hadar
       @code_block_index = 0
       @code_draft = nil
       rebuild_slide_list
+      @notice = nil
+      @retry_reload_at = -Float::INFINITY
       @watcher = deck.source_path && watch ? deck.watch(on_reload: ->(_updated) { deck_reloaded }) : nil
     end
 
@@ -86,7 +104,7 @@ module Hadar
       preview = if presenter.started?
         presenter.slide_view
       elsif selected_index
-        renderer.build(deck.slide(selected_index))
+        @preview.build(deck.slide(selected_index))
       else
         Zaniah::UI::Label.new("No slides")
       end
@@ -99,13 +117,14 @@ module Hadar
         slot_title = selected_slot_name&.to_s&.capitalize || "No slots"
         editor_pane = Zaniah::Div.new.w(editor_width).h_full.p(12).gap(8)
           .style(flex_direction: :column, border: 1, border_color: deck.theme.colors.fetch("muted"))
+        editor_pane.child(Zaniah::UI::Label.new(notice, wrap: :word)) if notice
         editor_pane.child(Zaniah::UI::Label.new(slot_title, size: :sm))
         if selected_index && deck.slide(selected_index).layout == :freeform
           editor_pane.child(Zaniah::UI::Label.new("Freeform — このスライドは素の Markdown ビューアでは崩れます", tone: :muted))
         end
         editor_pane.child(slot_selector) if selected_index && deck.slide(selected_index).slots.any?
         editor_pane.child(editor.w_full.flex_1) if editor
-        editor_pane.child(Zaniah::UI::Label.new("Editing unavailable: #{error}", tone: :muted)) if error
+        editor_pane.child(Zaniah::UI::Label.new(@body_editor ? error : "Editing unavailable: #{error}", tone: :muted, wrap: :word)) if error
         workspace.child(editor_pane)
       end
       view = Zaniah::Div.new.flex_row.w(width).h(height)
@@ -247,7 +266,7 @@ module Hadar
     end
 
     def tick
-      changed = @watcher&.poll(timeout: 0) || false
+      changed = poll_watcher
       request_frames if changed || presenter.started?
       changed
     end
@@ -286,6 +305,34 @@ module Hadar
     end
 
     private
+
+    def poll_watcher
+      return false if @watcher.nil? || @clock.call < @retry_reload_at
+
+      changed = @watcher.poll(timeout: 0)
+      @notice = nil if changed
+      changed
+    rescue Error, ArgumentError, SystemCallError => error
+      @retry_reload_at = @clock.call + RELOAD_RETRY_SECONDS
+      report(error)
+      false
+    end
+
+    # An exception that leaves an input handler ends the event loop and loses unsaved edits.
+    def run_command
+      @notice = nil
+      yield
+    rescue Error, ArgumentError, SystemCallError => error
+      report(error)
+    end
+
+    def report(error)
+      return if notice == error.message
+
+      @notice = error.message
+      request_frames
+      nil
+    end
 
     def automatic_presenter_window(main_window)
       return unless main_window.respond_to?(:displays)
@@ -351,6 +398,10 @@ module Hadar
       action = keymap.dispatch(key, context: key_context(window))
       return if action.nil? || action == :pending
 
+      run_command { perform(action, target) }
+    end
+
+    def perform(action, target)
       case action
       when :next_slide
         next_slide
@@ -403,7 +454,7 @@ module Hadar
         "Save" => ->(*) { save },
         "Export PNG sequence…" => ->(*) { prompt_png_sequence_directory },
         "Export APNG…" => ->(*) { prompt_apng_path }
-      }
+      }.transform_values { |command| ->(*) { run_command(&command) } }
     end
 
     def prompt_png_sequence_directory
@@ -463,7 +514,9 @@ module Hadar
       end
 
       @body_editor_index = key
-      @body_editor = slot.rich_text
+      @body_editor = slot.rich_text do |error|
+        @body_editor_error = error && "Not saved to the slide yet: #{error.message}"
+      end
       restore_body_editor_selection
       [@body_editor, @body_editor_error]
     rescue Error => error
@@ -621,7 +674,7 @@ module Hadar
     end
 
     def rebuild_slide_list
-      @slide_list = SlideList.new(deck, renderer: renderer, selected: selected_index,
+      @slide_list = SlideList.new(deck, renderer: @preview, selected: selected_index,
         on_select: ->(_slide, index) do
           next if @selected_index == index
 

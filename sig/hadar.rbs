@@ -33,7 +33,7 @@ module Hadar
     def resolved_image_path_for: (Beid::Node node) -> String
     def table_rows: (?table: Integer) -> Array[Array[String]]
     def replace_text: (String text) -> Slot
-    def rich_text: (?editable: bool) -> Zaniah::UI::RichText
+    def rich_text: (?editable: bool) ?{ (StandardError? error) -> void } -> Zaniah::UI::RichText
     def replace_rich_text: (Zaniah::UI::RichText value) -> Slot
     def replace_image: (String path) -> Slot
     def insert_image: (String path, ?alt: String?) -> Slot
@@ -124,6 +124,7 @@ module Hadar
     attr_reader slide_list: SlideList
     attr_reader keymap: Zaniah::Input::Keymap
     attr_reader body_editor: Zaniah::UI::RichText?
+    attr_reader notice: String?
 
     def self.presenter_display: (Array[Zaniah::Platform::Display]) -> Zaniah::Platform::Display?
     def self.default_keymap: (?clock: ^() -> Numeric) -> Zaniah::Input::Keymap
