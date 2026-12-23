@@ -49,10 +49,12 @@ module Hadar
       end
     end
 
+    ScaledTheme = Struct.new(:colors, :font, :spacing)
+    CELL_PADDING = 6
     MAX_CACHED_IMAGE_BYTES = 256 * 1024 * 1024
     MAX_CACHED_CODE_BLOCKS = 64
     TAB_COLUMNS = 4
-    private_constant :FittedImage, :EqualColumns, :StyledText, :MAX_CACHED_IMAGE_BYTES, :MAX_CACHED_CODE_BLOCKS, :TAB_COLUMNS
+    private_constant :FittedImage, :EqualColumns, :StyledText, :ScaledTheme, :CELL_PADDING, :MAX_CACHED_IMAGE_BYTES, :MAX_CACHED_CODE_BLOCKS, :TAB_COLUMNS
 
     def initialize(font: nil)
       @font_db = nil
@@ -63,10 +65,10 @@ module Hadar
       @vocabulary = build_vocabulary
     end
 
-    def describe(slide)
+    def describe(slide, scale: 1)
       raise TypeError, "slide must be a Hadar::Slide" unless slide.is_a?(Slide)
 
-      theme = slide.theme
+      theme = scaled_theme(slide.theme, scale)
       children = Array(content_for(slide, theme)).compact
       Zaniah::Describe::Node.new(:slide, {
         background: theme.colors.fetch("background"),
@@ -75,8 +77,8 @@ module Hadar
       }, children, "slide-#{slide.index}")
     end
 
-    def build(slide)
-      Zaniah::Describe.build(describe(slide), vocabulary: @vocabulary,
+    def build(slide, scale: 1)
+      Zaniah::Describe.build(describe(slide, scale: scale), vocabulary: @vocabulary,
         on_event: ->(_id, _payload) {})
     end
 
@@ -129,13 +131,13 @@ module Hadar
             raise Error, "cannot render image #{path.inspect}: #{error.message}"
           end
         end
-        node :table, props: {rows: :array, alignments: :array, size: :number,
+        node :table, props: {rows: :array, alignments: :array, size: :number, padding: :number,
           family: :string, text_color: :string, header_color: :string, border_color: :string}, children: :none do |props, _children|
           rows = props.fetch(:rows).each_with_index.map do |row, row_index|
             cells = row.each_with_index.map do |value, column|
               alignment = {left: :start, center: :center, right: :end}[props.fetch(:alignments)[column]] || :start
               color = row_index.zero? ? props.fetch(:header_color) : props.fetch(:text_color)
-              Zaniah::Element.new.flex_1.overflow_hidden.p(6).border(1).border_color(props.fetch(:border_color))
+              Zaniah::Element.new.flex_1.overflow_hidden.p(props.fetch(:padding)).border(1).border_color(props.fetch(:border_color))
                 .child(Zaniah::Text.new(value, size: props.fetch(:size), color: color,
                   font: db.send(:font_for, props.fetch(:family), value), wrap: :word, align: alignment))
             end
@@ -267,6 +269,7 @@ module Hadar
         rows: slot.table_rows(table: index),
         alignments: source_node.attributes.fetch(:alignments, []),
         size: theme.font.fetch("body_size"),
+        padding: theme.spacing.fetch("cell", CELL_PADDING),
         family: theme.font.fetch("family"),
         text_color: theme.colors.fetch("text"),
         header_color: theme.colors.fetch("accent"),
@@ -401,6 +404,14 @@ module Hadar
     def image_node(slot, image)
       node(:image, {path: slot.resolved_image_path_for(image)}, [],
         "slide-#{slot.slide_index}-#{slot.name}-image-#{image.range.begin}")
+    end
+
+    def scaled_theme(theme, scale)
+      return theme if scale == 1
+      raise ArgumentError, "scale must be finite and positive" unless scale.is_a?(Numeric) && scale.finite? && scale.positive?
+
+      resize = ->(section) { section.transform_values { |value| value.is_a?(Numeric) ? value * scale : value } }
+      ScaledTheme.new(theme.colors, resize.call(theme.font), resize.call({"cell" => CELL_PADDING, **theme.spacing}))
     end
   end
 end

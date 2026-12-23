@@ -3,6 +3,8 @@
 module Hadar
   class SlideList
     DEFAULT_ROW_HEIGHT = 180
+    SLIDE_HEIGHT = 540.0
+    private_constant :SLIDE_HEIGHT
 
     attr_reader :deck, :element, :selected_index
 
@@ -16,6 +18,9 @@ module Hadar
       @row_height = Float(row_height)
       raise ArgumentError, "row_height must be finite and positive" unless @row_height.finite? && @row_height.positive?
       validate_selection!(selected) unless selected.nil?
+      # A caller's own renderer may take only the slide.
+      scalable = renderer.method(:build).parameters.any? { |kind, name| kind == :keyrest || name == :scale }
+      @build_options = scalable ? {scale: @row_height / SLIDE_HEIGHT} : {}
 
       @element = Zaniah::UniformList.new(count: deck.length, row_height: @row_height) do |index|
         render_slide(index)
@@ -51,17 +56,14 @@ module Hadar
           select(index)
           context.window.request_frame
         end
-        .child(thumbnail_for(slide))
+        .child(thumbnail(@renderer.build(slide, **@build_options)))
     end
 
-    def thumbnail_for(slide)
-      preview = @renderer.build(slide)
-      compact_text(preview)
-    end
-
-    def compact_text(element)
+    def thumbnail(element)
       element.wrap(:none) if element.respond_to?(:wrap)
-      element.children.each { |child| compact_text(child) }
+      # The same slide may be open in this window, and Zaniah animates elements that share a key as one.
+      element.key([:thumbnail, element.identity_key]) if element.identity_key
+      element.children.each { |child| thumbnail(child) }
       element
     end
 

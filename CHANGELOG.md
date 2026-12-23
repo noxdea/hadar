@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Draw bold, italic, code, links, and strikethrough on slides and in every export, and indent nested lists.
+- Show thumbnails as scaled-down slides instead of the top-left corner at full size.
+- Draw the open slide's tables, code, and images in the preview instead of over its thumbnail.
 - Clip content that is wider than its column or table cell instead of drawing it over the next one.
 - Let a slide with too much content run off its end instead of drawing its blocks over each other.
 - Read code nested in lists and quotes without the surrounding markers, and keep fence indentation when editing indented code.

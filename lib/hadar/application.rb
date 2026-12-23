@@ -9,8 +9,9 @@ module Hadar
     class Preview
       def initialize(renderer) = @renderer = renderer
 
-      def build(slide)
-        @renderer.build(slide)
+      def build(slide, **options)
+        options = {} unless @renderer.method(:build).parameters.include?([:key, :scale])
+        @renderer.build(slide, **options)
       rescue Error => error
         Zaniah::UI::Label.new("Slide #{slide.index + 1} cannot be rendered: #{error.message}", wrap: :word)
       end
