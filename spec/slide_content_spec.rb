@@ -112,7 +112,10 @@ RSpec.describe "slide content" do
       textures = 2.times.map { render(content, renderer: renderer).last.first.last }
       expect(textures.first).to equal(textures.last)
 
+      # Both files have the same size, and a coarse clock can give them the same time.
+      later = File.mtime(path) + 2
       write_png(path, 8, 2)
+      File.utime(later, later, path)
       expect(render(content, renderer: renderer).last.first.last.width).to eq(8)
     end
   end
