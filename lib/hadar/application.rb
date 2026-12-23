@@ -79,7 +79,7 @@ module Hadar
       @code_block_index = 0
       @code_draft = nil
       rebuild_slide_list
-      @notice = nil
+      @notice = @presented_second = nil
       @retry_reload_at = -Float::INFINITY
       @watcher = deck.source_path && watch ? deck.watch(on_reload: ->(_updated) { deck_reloaded }) : nil
     end
@@ -267,7 +267,9 @@ module Hadar
 
     def tick
       changed = poll_watcher
-      request_frames if changed || presenter.started?
+      second = presenter.elapsed_seconds.floor if presenter.started?
+      request_frames if changed || second != @presented_second
+      @presented_second = second
       changed
     end
 

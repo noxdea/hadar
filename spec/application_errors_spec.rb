@@ -116,4 +116,22 @@ RSpec.describe Hadar::Application do
     app&.close
     window&.close
   end
+
+  it "redraws a presentation when its clock advances, not on every tick" do
+    app, window = open_app(Hadar::Deck.parse("# One\n"))
+    app.start_presentation
+    window.tick
+    app.tick
+    allow(window).to receive(:request_frame).and_call_original
+
+    time[0] = 0.5
+    3.times { app.tick }
+    expect(window).not_to have_received(:request_frame)
+    time[0] = 1.2
+    3.times { app.tick }
+    expect(window).to have_received(:request_frame).once
+  ensure
+    app&.close
+    window&.close
+  end
 end

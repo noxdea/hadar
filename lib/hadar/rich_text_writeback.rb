@@ -256,8 +256,7 @@ module Hadar
       first = old_clusters.take(prefix).sum(&:bytesize)
       last = old_clusters.take(old_clusters.length - suffix).sum(&:bytesize)
       inserted_finish = new_clusters.take(new_clusters.length - suffix).sum(&:bytesize)
-      {first: first, last: last, inserted: value.byteslice(first...inserted_finish).to_s,
-        old_clusters: old_clusters, new_clusters: new_clusters, prefix: prefix, suffix: suffix}
+      {first: first, last: last, inserted: value.byteslice(first...inserted_finish).to_s, new_clusters: new_clusters}
     end
 
     def editable_segment(first, last)
@@ -279,10 +278,10 @@ module Hadar
     end
 
     def style_change(value)
-      clusters = @text.scan(/\X/)
       changes = []
-      clusters.each_with_index do |cluster, index|
-        offset = cluster_offset(clusters, index)
+      offset = finish = 0
+      @text.scan(/\X/) do |cluster|
+        offset, finish = finish, finish + cluster.bytesize
         original = old_style_at(offset)
         current = rich_style_at(value, offset)
         delta = (original.keys | current.keys).each_with_object({}) do |key, result|
@@ -290,7 +289,6 @@ module Hadar
         end
         next if delta.empty?
 
-        finish = offset + cluster.bytesize
         if changes.last && changes.last[:finish] == offset && changes.last[:delta] == delta
           changes.last[:finish] = finish
         else
@@ -339,39 +337,32 @@ module Hadar
     end
 
     def rich_style_at(value, offset)
-      value.spans.find { |span| offset >= span.start && offset < span.finish }&.style || {}
+      span = value.spans.bsearch { |candidate| candidate.finish > offset }
+      span && offset >= span.start ? span.style : {}
     end
 
     def validate_styles!(value, change, segment)
-      old_clusters = change[:old_clusters]
-      new_clusters = change[:new_clusters]
-      old_end = old_clusters.length - change[:suffix]
-      new_end = new_clusters.length - change[:suffix]
-      change[:prefix].times do |index|
-        check_style!(value, new_clusters, index, old_style_at(cluster_offset(old_clusters, index)))
-      end
-      change[:suffix].times do |index|
-        old_index = old_end + index
-        new_index = new_end + index
-        check_style!(value, new_clusters, new_index, old_style_at(cluster_offset(old_clusters, old_index)))
-      end
-      (change[:prefix]...new_end).each do |index|
-        check_style!(value, new_clusters, index, segment.style)
-      end
-    end
+      inserted_end = change[:first] + change[:inserted].bytesize
+      shift = change[:last] - inserted_end
+      offset = 0
+      change[:new_clusters].each do |cluster|
+        expected = if offset < change[:first]
+          old_style_at(offset)
+        elsif offset < inserted_end
+          segment.style
+        else
+          old_style_at(offset + shift)
+        end
+        unless rich_style_at(value, offset) == expected
+          raise Error, "rich-text style changes cannot yet be written back to Markdown"
+        end
 
-    def check_style!(value, clusters, index, expected)
-      offset = cluster_offset(clusters, index)
-      actual = rich_style_at(value, offset)
-      raise Error, "rich-text style changes cannot yet be written back to Markdown" unless actual == expected
+        offset += cluster.bytesize
+      end
     end
 
     def old_style_at(offset)
-      @segments.find { |segment| offset >= segment.start && offset < segment.finish }&.style || {}
-    end
-
-    def cluster_offset(clusters, index)
-      clusters.take(index).sum(&:bytesize)
+      @segments.bsearch { |segment| segment.finish > offset }&.style || {}
     end
   end
 end

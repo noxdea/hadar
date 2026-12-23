@@ -36,12 +36,16 @@ module Hadar
       def inset(node) = (node.style[:padding] + node.style[:border]) * 2
     end
 
+    MAX_CACHED_IMAGE_BYTES = 256 * 1024 * 1024
+    MAX_CACHED_CODE_BLOCKS = 64
     TAB_COLUMNS = 4
-    private_constant :FittedImage, :EqualColumns, :TAB_COLUMNS
+    private_constant :FittedImage, :EqualColumns, :MAX_CACHED_IMAGE_BYTES, :MAX_CACHED_CODE_BLOCKS, :TAB_COLUMNS
 
     def initialize(font: nil)
       @font_db = nil
       @fonts = {}
+      @images = {}
+      @code_tokens = {}
       @font_override = font
       @vocabulary = build_vocabulary
     end
@@ -97,7 +101,7 @@ module Hadar
         node :image, props: {path: :string}, children: :none do |props, _children|
           path = props.fetch(:path)
           begin
-            FittedImage.new(path).w_full.style(flex_shrink: 1000)
+            db.send(:image, path)
           rescue StandardError => error
             raise Error, "cannot render image #{path.inspect}: #{error.message}"
           end
@@ -136,6 +140,17 @@ module Hadar
         @font_db ||= Zaniah::TextSystem::FontDB.new
         @font_db.find(family: family == "sans-serif" ? nil : family)
       end
+    end
+
+    # Slides are rebuilt for every frame, and GPU backends keep an upload per texture they
+    # have seen, so each file is decoded once and its copies share the texture.
+    def image(path)
+      stat = File.stat(path)
+      key = [path, stat.mtime, stat.size]
+      image = @images[key] = @images.delete(key) || FittedImage.new(path).w_full.style(flex_shrink: 1000)
+      @images.shift while @images.length > 1 &&
+        @images.each_value.sum { |entry| entry.texture.data.bytesize } > MAX_CACHED_IMAGE_BYTES
+      image.dup
     end
 
     def content_for(slide)
@@ -225,8 +240,10 @@ module Hadar
       language = source_node.attributes.fetch(:info, "").split.first.to_s
       lines = source.scan(/.*?(?:\r\n|\r|\n|\z)/m).reject(&:empty?)
       lines = [""] if lines.empty?
-      lexer = language.empty? ? nil : Rouge::Lexer.find(language)
-      rows = code_tokens(lines, lexer)
+      key = [language, source]
+      rows = @code_tokens[key] = @code_tokens.delete(key) ||
+        code_tokens(lines, language.empty? ? nil : Rouge::Lexer.find(language))
+      @code_tokens.shift if @code_tokens.length > MAX_CACHED_CODE_BLOCKS
       line_nodes = rows.each_with_index.map do |tokens, line_index|
         line = lines.fetch(line_index)
         body = line.sub(/\r\n\z|\r\z|\n\z/, "")

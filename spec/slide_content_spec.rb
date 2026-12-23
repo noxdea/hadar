@@ -104,6 +104,19 @@ RSpec.describe "slide content" do
     end
   end
 
+  it "decodes an image once and again after the file changes" do
+    Dir.mktmpdir do |directory|
+      path = write_png(File.join(directory, "chart.png"), 4, 2)
+      content = slide("![x](#{path})\n")
+      renderer = Hadar::Renderer.new
+      textures = 2.times.map { render(content, renderer: renderer).last.first.last }
+      expect(textures.first).to equal(textures.last)
+
+      write_png(path, 8, 2)
+      expect(render(content, renderer: renderer).last.first.last.width).to eq(8)
+    end
+  end
+
   it "keeps aligned and wrapped table cells inside their columns" do
     markdown = "# T\n\n| Name | Centre | Total |\n| :--- | :---: | ---: |\n" \
       "| a cell long enough to wrap onto several lines | mid | 42 |\n| next | row | 7 |\n"
