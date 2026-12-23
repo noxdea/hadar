@@ -9,6 +9,7 @@
 - Keep the editor running when an edit, save, reload, export, or slide preview fails, and show the reason beside the slot.
 - Let text that only becomes valid Markdown as typing continues, such as a trailing space, stay in the editor.
 - Draw inline code in the slot editor instead of raising an error.
+- Read front-matter themes followed by a YAML comment, and save opened decks through paths with linked directories.
 
 ## 0.4.0 - 2026-09-24
 

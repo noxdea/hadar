@@ -367,6 +367,25 @@ RSpec.describe Hadar do
       expect(deck.document.source).to eq(source)
     end
 
+    it "saves an opened deck through the path it was opened with when a directory is a link" do
+      Dir.mktmpdir do |directory|
+        FileUtils.mkdir_p(File.join(directory, "real"))
+        begin
+          File.symlink(File.join(directory, "real"), File.join(directory, "link"))
+        rescue NotImplementedError, SystemCallError
+          skip "symbolic links are unavailable"
+        end
+        path = File.join(directory, "link", "slides.md")
+        File.write(path, "# Before\n")
+        deck = described_class.open(path)
+        deck.slide(0).slot(:title).replace_text("After")
+
+        deck.save(path)
+        expect(File.read(path)).to eq("# After\n")
+        expect(deck.external_change?).to be(false)
+      end
+    end
+
     it "refuses to overwrite a file changed outside Hadar" do
       Dir.mktmpdir do |directory|
         path = File.join(directory, "deck.md")
@@ -487,6 +506,13 @@ RSpec.describe Hadar do
   end
 
   describe Hadar::Theme do
+    it "reads a front-matter theme that is quoted or followed by a comment" do
+      ["dark # for the keynote", "\"dark\"", "'dark' # quoted", "Dark"].each do |value|
+        deck = Hadar::Deck.parse("---\ntheme: #{value}\n---\n\n# Title\n")
+        expect(deck.theme.name).to eq("Midnight"), value
+      end
+    end
+
     it "loads all bundled themes as JSONC through Kochab" do
       expect(%w[minimal dark warm].map { |name| described_class.builtin(name).name })
         .to eq(%w[Minimal Midnight Paper])

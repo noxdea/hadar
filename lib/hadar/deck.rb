@@ -251,7 +251,8 @@ module Hadar
       raise ArgumentError, "save path must not be empty or contain NUL" if path.empty? || path.include?("\0")
 
       target = File.expand_path(path)
-      same_source = source_path && target == source_path
+      same_source = source_path && in_real_directory(target) == source_path
+      target = source_path if same_source
       write_atomically(target, overwrite: overwrite, check_source: same_source && !overwrite)
       @source_path = target
       @saved_source = document.source.dup.freeze
@@ -365,10 +366,11 @@ module Hadar
     def self.theme_from_front_matter(document, directory)
       return unless document.front_matter
 
-      match = document.front_matter.match(/^theme:\s*["']?([^\r\n"']+)["']?\s*$/)
+      match = document.front_matter.match(
+        /^theme:[ \t]*(?:"([^"\r\n]+)"|'([^'\r\n]+)'|([^\s"'#][^\r\n]*?))[ \t]*(?:[ \t]#[^\r\n]*)?\r?$/)
       return unless match
 
-      name = match[1].strip
+      name = match.captures.compact.first.strip
       return Theme.builtin(name) if %w[minimal dark warm].include?(name.downcase)
 
       path = File.expand_path(name, directory)
@@ -429,6 +431,13 @@ module Hadar
       return if File.binread(target) == @saved_source.b
 
       raise Error, "deck file changed since it was opened; refusing to overwrite external edits"
+    end
+
+    # source_path is a real path, so a save path must have its directory links resolved to match it.
+    def in_real_directory(path)
+      File.join(File.realpath(File.dirname(path)), File.basename(path))
+    rescue SystemCallError
+      path
     end
 
     def lstat(path)
