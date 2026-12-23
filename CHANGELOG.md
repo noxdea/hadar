@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Show a `footer` and, with `paginate: true`, page numbers from the front matter on slides and in every export.
 - Export PDFs with CFF-outline OpenType fonts, and report a font that cannot be embedded as a `Hadar::Error`.
 - Draw text in the editor and the automatic presenter window. Both stayed without any text unless the application had given the window a text system.
 - Name the window backend in the getting-started script, which opened an invisible headless window.

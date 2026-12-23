@@ -8,6 +8,7 @@ description: Select a built-in theme or customize slide colors, typography, and 
 
 - [Built-in themes](#built-in-themes)
 - [Custom themes](#custom-themes)
+- [Footer and page numbers](#footer-and-page-numbers)
 - [Theme validation](#theme-validation)
 
 ## Built-in themes
@@ -76,6 +77,25 @@ path resolves from the deck's directory. A parsed deck resolves it from the
 working directory. If the named custom file does not exist, theme selection
 falls back to `minimal`; use `Theme.load` explicitly when a missing theme
 should raise an error.
+
+## Footer and page numbers
+
+Front matter also sets a footer and turns on page numbers:
+
+```markdown
+---
+theme: dark
+footer: Quarterly report, internal
+paginate: true
+---
+```
+
+Both appear in the bottom margin, in the theme's muted color, in the editor,
+the presentation, and every export. Use either one alone, or both. Slides with
+the `title` or `full_bleed_image` layout show neither but still count. A slide
+that holds only headings gets the `title` layout; mark any other cover with
+`<!-- layout: title -->` to keep it clean. In Ruby, read
+`slide.footer` and `slide.page_number`.
 
 ## Theme validation
 

@@ -500,14 +500,16 @@ module Hadar
       start...(start + lines.sum(&:bytesize))
     end
 
+    # Reads one top-level scalar; Hadar does not need a YAML parser for the keys it knows.
+    def self.front_matter_value(document, key)
+      match = document.front_matter&.match(
+        /^#{key}:[ \t]*(?:"([^"\r\n]+)"|'([^'\r\n]+)'|([^\s"'#][^\r\n]*?))[ \t]*(?:[ \t]#[^\r\n]*)?\r?$/)
+      match&.captures&.compact&.first&.strip
+    end
+
     def self.theme_from_front_matter(document, directory)
-      return unless document.front_matter
-
-      match = document.front_matter.match(
-        /^theme:[ \t]*(?:"([^"\r\n]+)"|'([^'\r\n]+)'|([^\s"'#][^\r\n]*?))[ \t]*(?:[ \t]#[^\r\n]*)?\r?$/)
-      return unless match
-
-      name = match.captures.compact.first.strip
+      name = front_matter_value(document, "theme")
+      return unless name
       return Theme.builtin(name) if %w[minimal dark warm].include?(name.downcase)
 
       path = File.expand_path(name, directory)

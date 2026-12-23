@@ -30,7 +30,16 @@ module Hadar
       ""
     end
 
+    # The front matter's footer text and page number. Title and full-bleed slides show neither.
+    def footer = footer? ? Deck.front_matter_value(document, "footer") : nil
+
+    def page_number
+      index + 1 if footer? && Deck.front_matter_value(document, "paginate")&.downcase == "true"
+    end
+
     private
+
+    def footer? = !%i[title full_bleed_image].include?(layout)
 
     def content_nodes
       nodes.reject { |node| metadata?(node) || placement_directive?(node) }

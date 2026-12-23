@@ -107,6 +107,52 @@ RSpec.describe "slide content" do
     expect(slide("# Plan\n\n<div>shown</div>\n").slot(:body).text).to include("shown")
   end
 
+  describe "footer and page numbers" do
+    def footer_texts(slide) = Hadar::Renderer.new.describe(slide).children.select { |node| node.type == :footer }
+      .flat_map(&:children).map { |node| node.props.fetch(:text) }
+
+    it "adds them from the front matter, except on title and full-bleed slides" do
+      deck = Hadar::Deck.parse(<<~MARKDOWN)
+        ---
+        paginate: true
+        footer: "Acme, Q4" # every slide
+        ---
+        <!-- layout: title -->
+        # Cover
+
+        ---
+
+        # Results
+
+        Body
+      MARKDOWN
+
+      expect(deck.slides.map(&:page_number)).to eq([nil, 2])
+      expect(deck.slides.map(&:footer)).to eq([nil, "Acme, Q4"])
+      expect(deck.slides.map { |slide| footer_texts(slide) }).to eq([[], ["Acme, Q4", "2"]])
+    end
+
+    it "adds nothing unless the front matter asks for it" do
+      ["", "---\npaginate: false\n---\n", "---\ntheme: dark\n---\n"].each do |source|
+        expect(footer_texts(slide("#{source}# A\n\nBody\n"))).to be_empty
+      end
+    end
+
+    it "draws them below the content box, inside the slide" do
+      margin = Hadar::Theme.default.spacing.fetch("margin")
+      Dir.mktmpdir do |directory|
+        rows = ["", "---\npaginate: true\n---\n"].map.with_index do |front_matter, index|
+          path = Hadar::Export::PNGSequence.write(Hadar::Deck.parse("#{front_matter}# A\n\nBody\n"), File.join(directory, index.to_s),
+            width: 640, height: 360).first
+          Zaniah::PNG.decode(File.binread(path)).last.b.scan(/.{#{640 * 4}}/mn)
+        end
+        changed = rows.first.zip(rows.last).each_index.select { |y| rows.first[y] != rows.last[y] }
+        expect(changed).not_to be_empty
+        expect(changed).to all(be_between(360 - margin, 358))
+      end
+    end
+  end
+
   it "ignores front matter, comments, and link definitions when it infers a layout" do
     expect(slide("---\ntheme: dark\n---\n# Opening\n\n## Subtitle\n").layout).to eq(:title)
     expect(slide("# Opening\n\n<!-- TODO -->\n").layout).to eq(:title)

@@ -59,6 +59,8 @@ module Hadar
       ?layout: String | Symbol | nil, theme: Theme, deck: Deck) -> void
     def slot: (String | Symbol name) -> Slot
     def title: () -> String
+    def footer: () -> String?
+    def page_number: () -> Integer?
   end
 
   class Deck

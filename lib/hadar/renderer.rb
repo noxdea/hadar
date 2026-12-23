@@ -69,7 +69,7 @@ module Hadar
       raise TypeError, "slide must be a Hadar::Slide" unless slide.is_a?(Slide)
 
       theme = scaled_theme(slide.theme, scale)
-      children = Array(content_for(slide, theme)).compact
+      children = [*content_for(slide, theme), footer_node(slide, theme)].compact
       Zaniah::Describe::Node.new(:slide, {
         background: theme.colors.fetch("background"),
         margin: theme.spacing.fetch("margin"),
@@ -104,6 +104,11 @@ module Hadar
             left: Zaniah.percent(props.fetch(:x)), top: Zaniah.percent(props.fetch(:y)),
             width: Zaniah.percent(props.fetch(:width)), height: Zaniah.percent(props.fetch(:height)))
             .children(children)
+        end
+        # Sits in the bottom margin, below the content box that the offset is relative to.
+        node :footer, props: {drop: :number} do |props, children|
+          Zaniah::Element.new.flex_row.style(position: :absolute, left: 0, right: 0, bottom: -props.fetch(:drop))
+            .children([children.first.flex_1, children.last])
         end
         node :columns, props: {gap: :number} do |props, children|
           children[0...-1].each(&:overflow_hidden)
@@ -194,6 +199,16 @@ module Hadar
       @images.shift while @images.length > 1 &&
         @images.each_value.sum { |entry| entry.texture.data.bytesize } > MAX_CACHED_IMAGE_BYTES
       image.dup
+    end
+
+    def footer_node(slide, theme)
+      return unless slide.footer || slide.page_number
+
+      size = theme.font.fetch("body_size") * 0.6
+      margin = theme.spacing.fetch("margin")
+      style = {size: size, color: theme.colors.fetch("muted"), family: theme.font.fetch("family")}
+      node(:footer, {drop: [(margin + size * 1.4) / 2.0, margin].min},
+        [slide.footer, slide.page_number].map { |text| node(:text, {text: text.to_s.encode(Encoding::UTF_8), **style}, []) }, "slide-#{slide.index}-footer")
     end
 
     def content_for(slide, theme)
