@@ -40,8 +40,9 @@ module Hadar
       return true if %i[front_matter link_definition].include?(node.type)
       return !placement_directive?(node) if node.type == :directive && node.attributes[:kind] == :html_comment
 
-      speaker_note_node?(node) || (node.type == :html_block &&
-        document.source.byteslice(node.range).match?(/\A\s*(?:<!--(?:(?!-->).)*(?:-->\s*|\z))+\z/m))
+      return Slot.without_comments(node.attributes.fetch(:text)).strip.empty? if node.type == :html_block
+
+      speaker_note_node?(node)
     end
 
     def extract_notes

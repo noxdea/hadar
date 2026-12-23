@@ -16,6 +16,10 @@ module Hadar
       end
     end
 
+    def self.without_comments(html)
+      html.gsub(/<!--(?:(?!-->).)*(?:-->[ \t]*|\z)/m, "")
+    end
+
     def initialize(name:, nodes:, document:, deck:, slide_index:)
       @name = name.to_sym
       @nodes = nodes.freeze
@@ -143,7 +147,8 @@ module Hadar
       when :image then node.attributes.fetch(:label, "")
       when :linebreak, :softbreak then "\n"
       when :task_checkbox then ""
-      when :code_block, :html_block then node.attributes.fetch(:text, "")
+      when :code_block then node.attributes.fetch(:text, "")
+      when :html_block then self.class.without_comments(node.attributes.fetch(:text, ""))
       when :ordered_list, :list
         node.children.each_with_index.map { |item, index| list_item_text(item, index) }.join("\n")
       when :table

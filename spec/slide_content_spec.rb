@@ -55,6 +55,15 @@ RSpec.describe "slide content" do
     expect(visible_text(deck.slide(0))).to eq(["T", "First", "second line"])
   end
 
+  it "keeps the text that shares a line with the end of a comment" do
+    noted = slide("# T\n\n<!-- notes:\nSay this\n--> Shown\n\nMore\n")
+
+    expect(noted.notes).to eq("Say this")
+    expect(visible_text(noted)).to eq(["T", "Shown", "More"])
+    expect(visible_text(slide("# T\n\n<!-- notes: a --> Shown\n"))).to eq(["T", "Shown"])
+    expect(visible_text(slide("# T\n\n<!-- TODO --> Shown <!-- open\n"))).to eq(["T", "Shown "])
+  end
+
   it "titles a slide by its heading when the layout has no title slot" do
     expect(slide("# Who said it\n\n> Quote\n\nMe\n").title).to eq("Who said it")
     expect(slide("> Quote\n").title).to eq("")

@@ -194,7 +194,8 @@ Call out the remaining risk.
 ```
 
 Read notes through `deck.slide(0).notes`. They stay in the source and are
-excluded from visible slots, previews, and exported slides.
+excluded from visible slots, previews, and exported slides. Text after the
+closing `-->` is slide content.
 
 With a second display, `Application#attach` automatically opens a fullscreen
 presenter window there. The presenter view contains the next slide, the current
