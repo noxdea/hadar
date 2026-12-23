@@ -88,14 +88,14 @@ RSpec.describe Hadar::Application do
     watcher = instance_double(Hadar::DeckWatcher, close: nil)
     allow(watcher).to receive(:poll) do
       polls += 1
-      raise ArgumentError, "unknown slide layout: \"titel\"" if polls == 1
+      raise ArgumentError, "unknown slide layout: \"unknown\"" if polls == 1
 
       true
     end
     app.instance_variable_set(:@watcher, watcher)
 
     expect(app.tick).to be(false)
-    expect(app.notice).to eq("unknown slide layout: \"titel\"")
+    expect(app.notice).to eq("unknown slide layout: \"unknown\"")
     app.tick
     expect(polls).to eq(1)
 
