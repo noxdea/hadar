@@ -221,6 +221,55 @@ module Hadar
       update_image_document(slot, updated_document)
     end
 
+    def insert_slide(markdown, at: length)
+      raise TypeError, "slide markdown must be a String" unless markdown.is_a?(String)
+      unless markdown.valid_encoding? && (markdown.encoding == Encoding::UTF_8 || markdown.ascii_only?)
+        raise ArgumentError, "slide markdown must be valid UTF-8"
+      end
+      raise ArgumentError, "slide markdown must not be blank" if markdown.strip.empty?
+
+      contents, gaps = slide_sources
+      raise IndexError, "slide index is outside the deck" unless at.is_a?(Integer) && at.between?(0, length)
+
+      at = [at, contents.length].min
+      newline = document.source[/\r\n|\r|\n/] || "\n"
+      contents.insert(at, trim_blank_lines(markdown).gsub(/\r\n|\r|\n/, newline))
+      if contents.one?
+        gaps = [gaps.join.sub(/(?<=[^\r\n])\z/, newline), newline]
+      else
+        gaps.insert([at, 1].max, "#{newline * 2}---#{newline * 2}")
+      end
+      rebuild_slides(contents, gaps)
+      slide(at)
+    end
+
+    def duplicate_slide(index)
+      check_slide_index!(index)
+      insert_slide(slide_sources.first.fetch(index), at: index + 1)
+    end
+
+    def delete_slide(index)
+      check_slide_index!(index)
+      raise Error, "a deck needs at least one slide" if length == 1
+
+      contents, gaps = slide_sources
+      contents.delete_at(index)
+      gaps.delete_at(index == contents.length ? index : index + 1)
+      rebuild_slides(contents, gaps)
+      self
+    end
+
+    def move_slide(from, to)
+      check_slide_index!(from)
+      check_slide_index!(to)
+      return slide(to) if from == to
+
+      contents, gaps = slide_sources
+      contents.insert(to, contents.delete_at(from))
+      rebuild_slides(contents, gaps)
+      slide(to)
+    end
+
     def resolve_image_path(path)
       raise TypeError, "image path must be a String" unless path.is_a?(String)
       raise ArgumentError, "image path must not be empty or contain NUL" if path.empty? || path.include?("\0")
@@ -262,6 +311,51 @@ module Hadar
     end
 
     private
+
+    def check_slide_index!(index)
+      raise IndexError, "slide index is outside the deck" unless index.is_a?(Integer) && (0...length).cover?(index)
+    end
+
+    # The source of each slide, and the source around them: front matter first, then the breaks.
+    def slide_sources(source_document = document, source_slides = slides)
+      source = source_document.source
+      finish = 0
+      gaps = []
+      contents = source_slides.filter_map do |entry|
+        nodes = entry.nodes.reject { |node| node.type == :front_matter }
+        next if nodes.empty?
+
+        first = source.b.rindex(/[\r\n]/n, nodes.first.range.begin - 1)&.succ if nodes.first.range.begin.positive?
+        first ||= 0
+        content = trim_blank_lines(source.byteslice(first...nodes.last.range.end))
+        gaps << source.byteslice(finish...first)
+        finish = first + content.bytesize
+        content
+      end
+      [contents, gaps << source.byteslice(finish..)]
+    end
+
+    def trim_blank_lines(markdown)
+      markdown.sub(/\A(?:[ \t]*(?:\r\n|\r|\n))+/, "").sub(/(?:(?:\r\n|\r|\n)[ \t]*)+\z/, "")
+    end
+
+    def rebuild_slides(contents, gaps)
+      before = slide_sources.then { |old_contents, old_gaps| old_contents.zip(old_gaps.drop(1)) }
+      source = gaps.first + contents.zip(gaps.drop(1)).map.with_index(1) do |(content, gap), index|
+        # A break directly below a line of text would turn that line into a heading.
+        unless index == contents.length || before.include?([content, gap]) || gap.match?(/\A(?:\r\n|\r|\n)[ \t]*[\r\n]/)
+          gap = gap[/\A(?:\r\n|\r|\n)/] + gap
+        end
+        content + gap
+      end.join
+      updated_document = Beid::Document.parse(source)
+      updated_slides = build_slides(updated_document).freeze
+      unless updated_slides.length == contents.length && slide_sources(updated_document, updated_slides).first == contents
+        raise Error, "slide content must not contain a slide break or hide the next one"
+      end
+
+      @document, @slides = updated_document, updated_slides
+    end
 
     def validate_slot!(slot)
       raise TypeError, "slot must be a Hadar::Slot" unless slot.is_a?(Slot)

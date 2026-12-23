@@ -7,6 +7,7 @@ description: Edit source-backed slots, save safely, reload external changes, and
 ## On this page
 
 - [Navigate and present](#navigate-and-present)
+- [Add, move, and remove slides](#add-move-and-remove-slides)
 - [Edit text](#edit-text)
 - [Edit images, tables, and code](#edit-images-tables-and-code)
 - [Save and reload](#save-and-reload)
@@ -32,8 +33,27 @@ editor. Select a thumbnail to change slides. Choose a slot such as **Title**,
 | Ctrl-S / Cmd-S | Save the opened deck |
 
 Navigation and presentation shortcuts are inactive while a text field has
-focus. The command palette lists slide navigation, presentation, fullscreen,
-and save actions.
+focus. The command palette lists slide navigation, slide operations,
+presentation, fullscreen, save, and export actions.
+
+## Add, move, and remove slides
+
+Use **New slide**, **Duplicate slide**, **Move slide up**, **Move slide down**,
+and **Delete slide** in the command palette. They act on the selected slide and
+change only the source of the slides and breaks involved. Nothing is written to
+disk until you save.
+
+```ruby
+deck = Hadar::Deck.open("slides.md")
+deck.insert_slide("# Questions")           # at the end, or pass at: index
+deck.duplicate_slide(0)
+deck.move_slide(1, 0)
+deck.delete_slide(1)
+```
+
+Each call takes zero-based indices. Content that contains a slide break, or
+hides the next one with an unclosed fence, raises an error and leaves the deck
+unchanged. Fetch slides and slots again after a successful call.
 
 ## Edit text
 

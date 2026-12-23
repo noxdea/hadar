@@ -36,6 +36,7 @@ in an app or export a deck without a GUI.
 - Source-backed text, image, table-cell, and fenced-code editing with speaker notes.
 - Three built-in JSONC themes (`minimal`, `dark`, `warm`) and custom themes.
 - Virtualized slide thumbnails, keyboard navigation, a command palette, and a secondary-display presenter view.
+- Add, duplicate, move, and delete slides without rewriting the rest of the Markdown.
 - Searchable PDF, PNG-sequence, and animated PNG (APNG) export.
 
 ## Installation

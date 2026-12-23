@@ -146,6 +146,26 @@ module Hadar
         duration_ms: duration_ms, loop: loop, overwrite: overwrite)
     end
 
+    def insert_slide(markdown = "# New slide")
+      index = selected_index ? selected_index + 1 : 0
+      restructure(index) { deck.insert_slide(markdown, at: index) }
+    end
+
+    def duplicate_slide
+      restructure(current_index! + 1) { deck.duplicate_slide(selected_index) }
+    end
+
+    def delete_slide
+      restructure([current_index!, deck.length - 2].min) { deck.delete_slide(selected_index) }
+    end
+
+    def move_slide(offset)
+      raise TypeError, "offset must be an Integer" unless offset.is_a?(Integer)
+
+      target = (current_index! + offset).clamp(0, deck.length - 1)
+      restructure(target) { deck.move_slide(selected_index, target) }
+    end
+
     def save(path = nil, overwrite: false)
       path ? deck.save(path, overwrite: overwrite) : deck.save(overwrite: overwrite)
     end
@@ -309,6 +329,21 @@ module Hadar
 
     private
 
+    def current_index!
+      selected_index || raise(Error, "there is no selected slide")
+    end
+
+    def restructure(index)
+      yield
+      @selected_index = index
+      @selected_slot_name = default_slot_name(deck.slide(index))
+      reset_slot_editor
+      presenter.go_to(index)
+      rebuild_slide_list
+      begin_slide_transition
+      deck.slide(index)
+    end
+
     def poll_watcher
       return false if @watcher.nil? || @clock.call < @retry_reload_at
 
@@ -454,6 +489,11 @@ module Hadar
         "Last slide" => ->(*) { last_slide },
         "Toggle presentation" => ->(*) { presenter.started? ? stop_presentation : start_presentation },
         "Toggle fullscreen" => ->(*) { toggle_fullscreen(window: :main) },
+        "New slide" => ->(*) { insert_slide },
+        "Duplicate slide" => ->(*) { duplicate_slide },
+        "Delete slide" => ->(*) { delete_slide },
+        "Move slide up" => ->(*) { move_slide(-1) },
+        "Move slide down" => ->(*) { move_slide(1) },
         "Save" => ->(*) { save },
         "Export PNG sequence…" => ->(*) { prompt_png_sequence_directory },
         "Export APNG…" => ->(*) { prompt_apng_path }

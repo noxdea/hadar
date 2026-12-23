@@ -77,6 +77,10 @@ module Hadar
     def replace_code: (Slot slot, String text, ?block: Integer) -> Slot
     def replace_image: (Slot slot, String path) -> Slot
     def insert_image: (Slot slot, String path, ?alt: String?) -> Slot
+    def insert_slide: (String markdown, ?at: Integer) -> Slide
+    def duplicate_slide: (Integer index) -> Slide
+    def delete_slide: (Integer index) -> Deck
+    def move_slide: (Integer from, Integer to) -> Slide
     def resolve_image_path: (String path) -> String
     def save: (?String path, ?overwrite: bool) -> Deck
     def external_change?: () -> bool
@@ -136,6 +140,10 @@ module Hadar
     def command_palette: () -> CommandPalette?
     def export_png_sequence: (String directory, ?width: Integer, ?height: Integer) -> Array[String]
     def export_apng: (String path, ?width: Integer, ?height: Integer, ?duration_ms: Integer, ?loop: Integer, ?overwrite: bool) -> String
+    def insert_slide: (?String markdown) -> Slide
+    def duplicate_slide: () -> Slide
+    def delete_slide: () -> Slide
+    def move_slide: (Integer offset) -> Slide
     def save: (?String path, ?overwrite: bool) -> Deck
     def selected_slot: () -> Slot?
     def select_slot: (String | Symbol name) -> Slot
