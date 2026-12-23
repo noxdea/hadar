@@ -55,6 +55,11 @@ RSpec.describe "slide content" do
     expect(visible_text(deck.slide(0))).to eq(["T", "First", "second line"])
   end
 
+  it "titles a slide by its heading when the layout has no title slot" do
+    expect(slide("# Who said it\n\n> Quote\n\nMe\n").title).to eq("Who said it")
+    expect(slide("> Quote\n").title).to eq("")
+  end
+
   it "never shows HTML comments on a slide" do
     markdown = <<~MARKDOWN
       # Plan

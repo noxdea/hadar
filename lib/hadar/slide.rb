@@ -21,9 +21,13 @@ module Hadar
     end
 
     def title
-      return slot(:title).text unless layout == :freeform
+      return slot(:title).text if slots.key?(:title)
 
-      slots.values.find { |entry| entry.nodes.first&.type == :heading }&.text.to_s
+      slots.each_value do |entry|
+        heading = entry.nodes.find { |node| node.type == :heading }
+        return entry.text_for(heading) if heading
+      end
+      ""
     end
 
     private
