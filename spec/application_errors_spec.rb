@@ -59,11 +59,11 @@ RSpec.describe Hadar::Application do
   it "shows a refused save instead of leaving the event loop" do
     Dir.mktmpdir do |directory|
       path = File.join(directory, "slides.md")
-      File.write(path, "# Original\n")
+      File.binwrite(path, "# Original\n")
       deck = Hadar::Deck.open(path)
       app, window = open_app(deck)
       deck.slide(0).slot(:title).replace_text("Mine")
-      File.write(path, "# Theirs\n")
+      File.binwrite(path, "# Theirs\n")
 
       key(window, "ctrl-s")
       expect(app.notice).to match(/refusing to overwrite external edits/)
@@ -71,7 +71,7 @@ RSpec.describe Hadar::Application do
       expect(File.read(path)).to eq("# Theirs\n")
       expect(deck.document.source).to eq("# Mine\n")
 
-      File.write(path, "# Original\n")
+      File.binwrite(path, "# Original\n")
       key(window, "ctrl-s")
       expect(app.notice).to be_nil
       expect(File.read(path)).to eq("# Mine\n")
