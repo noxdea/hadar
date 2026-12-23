@@ -446,6 +446,10 @@ module Hadar
       raise TypeError, "window must support drawing, input, ticking, closing, and frame requests" unless
         %i[draw on_input tick closed? request_frame].all? { |method| window.respond_to?(method) }
 
+      # Zaniah draws no text in a window without a text system, and its windows start without one.
+      if window.respond_to?(:text_system=) && window.text_system.nil?
+        window.text_system = Zaniah::TextSystem::Renderer.new
+      end
       @windows << window unless @windows.include?(window)
       window.draw(&draw)
       window.on_input { |event| handle_input(event, window) }

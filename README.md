@@ -87,7 +87,7 @@ require "hadar"
 
 deck = Hadar::Deck.open(File.join(__dir__, "slides.md"))
 app = Hadar::Application.new(deck)
-window = Zaniah::Platform.open_window(title: "Hadar")
+window = Zaniah::Platform.open_window(backend: :mac, title: "Hadar") # or :linux, :windows
 app.attach(main_window: window)
 app.run
 ```

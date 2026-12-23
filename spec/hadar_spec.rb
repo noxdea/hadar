@@ -793,6 +793,41 @@ RSpec.describe Hadar do
       presenter&.close
     end
 
+    it "draws text in the main and the automatic presenter window without a caller-supplied text system" do
+      app = described_class.new(Hadar::Deck.parse("# Opening\n\n---\n\n# Following\n"), watch: false)
+      main = Zaniah::Platform.open_window(backend: :headless, width: 640, height: 480)
+      displays = [1, 2].map do |id|
+        Zaniah::Platform::Display.new(id, "Display #{id}", Zaniah::Bounds.new(id * 800, 0, 800, 600), 1, id == 1)
+      end
+      main.define_singleton_method(:displays) { displays }
+      presenter = Zaniah::Platform.open_window(backend: :headless, width: 640, height: 480)
+      presenter.define_singleton_method(:move_to_display) { |_display| true }
+      allow(Zaniah::Platform).to receive(:open_window).and_return(presenter)
+      app.attach(main_window: main)
+
+      # Antialiased glyphs bring many shades; a view without text has a few dozen.
+      shades = [main, presenter].map do |window|
+        window.tick
+        window.device.pixels.unpack("N*").uniq.length
+      end
+      expect(shades).to all(be > 100)
+    ensure
+      app&.close
+      main&.close
+      presenter&.close
+    end
+
+    it "keeps the text system that the caller has set" do
+      app = described_class.new(Hadar::Deck.parse("# Slide\n"), watch: false)
+      main = Zaniah::Platform.open_window(backend: :headless, width: 640, height: 480)
+      text_system = main.text_system = Zaniah::TextSystem::Renderer.new
+      app.attach(main_window: main)
+      expect(main.text_system).to equal(text_system)
+    ensure
+      app&.close
+      main&.close
+    end
+
     it "leaves caller-provided windows untouched and caller-owned" do
       app = described_class.new(Hadar::Deck.parse("# Slide\n"), watch: false)
       main = Zaniah::Platform.open_window(backend: :headless, width: 640, height: 480)

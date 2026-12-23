@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Draw text in the editor and the automatic presenter window. Both stayed without any text unless the application had given the window a text system.
+- Name the window backend in the getting-started script, which opened an invisible headless window.
 - Draw bold, italic, code, links, and strikethrough on slides and in every export, and indent nested lists.
 - Add `Deck#insert_slide`, `#duplicate_slide`, `#move_slide`, and `#delete_slide`, with matching `Application` methods and palette commands.
 - Add `Deck#undo` and `#redo` for slide operations and slot edits, with matching `Application` methods, shortcuts, and palette commands.

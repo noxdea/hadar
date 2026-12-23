@@ -78,7 +78,7 @@ require "hadar"
 
 deck = Hadar::Deck.open(File.join(__dir__, "slides.md"))
 app = Hadar::Application.new(deck)
-window = Zaniah::Platform.open_window(title: "Hadar")
+window = Zaniah::Platform.open_window(backend: :mac, title: "Hadar") # or :linux, :windows
 app.attach(main_window: window)
 app.run
 ```
@@ -90,6 +90,10 @@ ruby present.rb
 ```
 
 ![Hadar with slide thumbnails, a two-column preview, and the source-backed title editor](media/overview.png)
+
+Name the backend for your system: `open_window` is headless without one, and
+nothing appears on screen. `attach` gives the window a `Zaniah::TextSystem::Renderer`
+unless you set `window.text_system` yourself.
 
 Select a thumbnail, then choose a slot in the editor pane. Press **P** or **F5**
 to present, and **Escape** to leave presentation mode. **Ctrl/Cmd-S** saves the
