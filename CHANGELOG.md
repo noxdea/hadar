@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Export PDFs with CFF-outline OpenType fonts, and report a font that cannot be embedded as a `Hadar::Error`.
 - Draw text in the editor and the automatic presenter window. Both stayed without any text unless the application had given the window a text system.
 - Name the window backend in the getting-started script, which opened an invisible headless window.
 - Draw bold, italic, code, links, and strikethrough on slides and in every export, and indent nested lists.

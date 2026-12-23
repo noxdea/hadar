@@ -33,10 +33,12 @@ deck = Hadar::Deck.open("slides.md")
 Hadar::Export::PDF.write(deck, "slides.pdf", font: "/path/to/font.ttf")
 ```
 
-Replace the font path with an installed TrueType-outline font that contains
+Replace the font path with an installed TrueType or OpenType font that contains
 every visible character. Omit `font:` to use Zaniah's local font database.
-CFF-outline fonts and missing glyphs raise an error. For Japanese slides,
-provide a TrueType-outline font covering the Japanese text.
+Missing glyphs raise an error, so provide a font that covers the text of
+Japanese slides. CID-keyed CFF fonts, such as the OpenType files of Source Han
+Sans, need an Alhena release later than 0.3.0; with older ones, use a
+TrueType-outline font. CFF2 variable fonts raise an error.
 
 PDF uses the same element tree as the PNG renderer, with searchable text and
 one 16:9 page per slide. Local PNG and JPEG images are embedded. Remote images
@@ -97,7 +99,8 @@ If rendering fails:
   deck directory. The editor saves references and does not copy files.
 - **Remote image:** replace the URL with a local asset; slide preview and
   export do not fetch remote images.
-- **PDF font error:** use a TrueType-outline font containing every character.
+- **PDF font error:** use a font containing every character. See
+  [searchable PDF](#searchable-pdf) for the supported outlines.
 - **PNG filename collision:** export into a fresh directory.
 - **APNG destination exists:** choose another filename or deliberately use
   `overwrite: true`.

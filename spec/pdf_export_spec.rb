@@ -110,6 +110,26 @@ RSpec.describe Hadar::Export::PDF do
     end
   end
 
+  it "embeds an OpenType font with CFF outlines" do
+    font = ENV["HADAR_TEST_CFF_FONT"]
+    skip "Set HADAR_TEST_CFF_FONT to an OpenType font with CFF outlines and install pdftotext" unless
+      font && system("pdftotext", "-v", out: File::NULL, err: File::NULL)
+
+    Dir.mktmpdir do |directory|
+      path = File.join(directory, "slides.pdf")
+      described_class.write(Hadar::Deck.parse("# Outline\n\nBody **bold**\n"), path, font: font)
+      expect(File.binread(path)).to include("/FontFile3")
+      expect(IO.popen(["pdftotext", path, "-"], &:read)).to include("Outline", "Body bold")
+    end
+  end
+
+  it "reports a font that cannot be embedded as its own error" do
+    allow_any_instance_of(Okab::Document).to receive(:render).and_raise(Alhena::UnsupportedFont, "CFF2")
+
+    expect { described_class.render(Hadar::Deck.parse("# Title\n")) }
+      .to raise_error(Hadar::Error, "cannot write PDF: CFF2")
+  end
+
   it "checks table cells against the font like other text" do
     font = File.join(Gem.loaded_specs.fetch("zaniah").gem_dir, "assets/fonts/Abel-Regular.ttf")
     deck = Hadar::Deck.parse("# Table\n\n| Name | 日本 |\n| --- | --- |\n| a | b |\n")

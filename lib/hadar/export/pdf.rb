@@ -60,6 +60,8 @@ module Hadar
           document.outline(slide.title, page: page) unless slide.title.empty?
         end
         document.render
+      rescue Okab::Error, Alhena::Error, Zaniah::Error => error
+        raise Error, "cannot write PDF: #{error.message}"
       end
 
       private
@@ -75,8 +77,6 @@ module Hadar
         else
           raise TypeError, "font must be a path, Okab::Font, or Alhena::Font"
         end
-        raise Error, "Okab PDF export currently requires a TrueType-outline font" if loaded.face.cff?
-
         loaded
       rescue Okab::Error, Alhena::Error, Zaniah::Error => error
         raise Error, "cannot load PDF font: #{error.message}"

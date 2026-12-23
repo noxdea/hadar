@@ -89,6 +89,6 @@ rejected. Omitted sections and values inherit the minimal defaults.
 - Margin and gap must be finite numbers from 0 to 512.
 
 Make sure the fonts installed on the rendering machine cover your text.
-[PDF export](export.md#searchable-pdf) requires a TrueType-outline font with
-every visible character; its explicit `font:` argument selects the embedded
+[PDF export](export.md#searchable-pdf) requires a font with every
+visible character; its explicit `font:` argument selects the embedded
 font.

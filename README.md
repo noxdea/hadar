@@ -109,7 +109,7 @@ Hadar::Export::PNGSequence.write(deck, "slides-png", width: 1280, height: 720)
 Hadar::Export::APNG.write(deck, "slides.apng", duration_ms: 2500)
 ```
 
-Replace the PDF font path with a TrueType-outline font covering the deck's
+Replace the PDF font path with a TrueType or OpenType font covering the deck's
 text, or omit `font:` to use Zaniah's local font database. PDF embeds local
 PNG/JPEG images and replaces an existing output file. PNG sequences refuse
 existing frames; APNG requires `overwrite: true` to replace a file. See
