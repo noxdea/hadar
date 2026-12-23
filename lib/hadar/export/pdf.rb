@@ -58,8 +58,9 @@ module Hadar
       end
 
       def ensure_glyphs!(node)
-        if %i[text code_token].include?(node.type)
-          missing = node.props.fetch(:text).codepoints.find do |codepoint|
+        texts = node.type == :table ? node.props.fetch(:rows).flatten : [node.props[:text]].compact
+        texts.each do |text|
+          missing = text.codepoints.find do |codepoint|
             next false if codepoint == 0x0a || variation_selector?(codepoint)
 
             @font.face.glyph_id(codepoint).zero?

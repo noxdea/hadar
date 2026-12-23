@@ -53,7 +53,7 @@ module Hadar
         leaf(node.attributes.fetch(:text, ""), node, style.merge(font: "monospace"), wrappers, parent_item, list_level)
       when :image
         leaf(node.attributes.fetch(:label, ""), node, style, wrappers, parent_item, list_level)
-      when :break, :softbreak
+      when :linebreak, :softbreak
         leaf("\n", node, style, wrappers, parent_item, list_level)
       when :strong
         children(node.children, style.merge(bold: true), wrappers + [[:bold, node]], list_level, parent_item)

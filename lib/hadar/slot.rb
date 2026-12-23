@@ -24,11 +24,11 @@ module Hadar
       nodes.map { |node| plain_text(node) }.reject(&:empty?).join("\n")
     end
 
-    def text_for(node)
+    def text_for(node, alt: true)
       raise TypeError, "node must be a Beid::Node" unless node.is_a?(Beid::Node)
       raise Error, "node is not part of this slot" unless nodes.include?(node)
 
-      plain_text(node)
+      plain_text(node, alt)
     end
 
     def table_rows(table: 0)
@@ -120,27 +120,27 @@ module Hadar
       index
     end
 
-    def plain_text(node)
+    def plain_text(node, alt = true)
       case node.type
       when :text, :code_span then node.attributes.fetch(:text, "")
-      when :image then node.attributes.fetch(:label, "")
-      when :break, :softbreak then "\n"
+      when :image then alt ? node.attributes.fetch(:label, "") : ""
+      when :linebreak, :softbreak then "\n"
       when :task_checkbox then ""
       when :code_block then code_block_text(node)
       when :html_block then node.attributes.fetch(:text, "")
       when :ordered_list, :list
-        node.children.each_with_index.map { |item, index| list_item_text(item, index) }.join("\n")
+        node.children.each_with_index.map { |item, index| list_item_text(item, index, alt) }.join("\n")
       when :table
-        node.children.map { |row| plain_text(row) }.join("\n")
+        node.children.map { |row| plain_text(row, alt) }.join("\n")
       when :table_row
-        node.children.map { |cell| plain_text(cell) }.join(" | ")
+        node.children.map { |cell| plain_text(cell, alt) }.join(" | ")
       when :block_quote
-        node.children.map { |child| plain_text(child) }.join("\n")
-      else node.children.map { |child| plain_text(child) }.join
+        node.children.map { |child| plain_text(child, alt) }.join("\n")
+      else node.children.map { |child| plain_text(child, alt) }.join
       end
     end
 
-    def list_item_text(node, index)
+    def list_item_text(node, index, alt)
       marker = if node.attributes[:task]
         node.attributes[:checked] ? "☑ " : "☐ "
       elsif node.attributes[:ordered]
@@ -148,7 +148,7 @@ module Hadar
       else
         "• "
       end
-      marker + node.children.map { |child| plain_text(child) }.reject(&:empty?).join("\n")
+      marker + node.children.map { |child| plain_text(child, alt) }.reject(&:empty?).join("\n")
     end
 
     def code_block_text(node)

@@ -110,6 +110,13 @@ RSpec.describe Hadar::Export::PDF do
     end
   end
 
+  it "checks table cells against the font like other text" do
+    font = File.join(Gem.loaded_specs.fetch("zaniah").gem_dir, "assets/fonts/Abel-Regular.ttf")
+    deck = Hadar::Deck.parse("# Table\n\n| Name | 日本 |\n| --- | --- |\n| a | b |\n")
+
+    expect { described_class.render(deck, font: font) }.to raise_error(Hadar::Error, /does not contain U\+65E5/)
+  end
+
   it "rejects a font that cannot render the deck instead of emitting missing glyphs" do
     deck = Hadar::Deck.parse("# unsupported \u{10FFFF}\n")
 

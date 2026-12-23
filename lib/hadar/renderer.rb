@@ -2,6 +2,43 @@
 
 module Hadar
   class Renderer
+    # Fits a picture into its box; Zaniah::Image alone stretches it to the box.
+    class FittedImage < Zaniah::Image
+      def request_layout(_cx)
+        ratio = texture.height / texture.width.to_f
+        @layout_node = Zaniah::Layout::Node.new(style: @style, measure: ->(width, _height) { [width, width * ratio] })
+      end
+
+      def paint(bounds, state, prepaint, cx)
+        scale = [bounds.width / texture.width.to_f, bounds.height / texture.height.to_f].min
+        width, height = texture.width * scale, texture.height * scale
+        super(Zaniah::Bounds.new(bounds.x + (bounds.width - width) / 2.0, bounds.y + (bounds.height - height) / 2.0,
+          width, height), state, prepaint, cx)
+      end
+    end
+
+    # A row of equal columns. Zaniah measures a row's children at the full row width,
+    # which leaves no height for text that wraps inside its column.
+    class EqualColumns < Zaniah::Element
+      def request_layout(cx)
+        super
+        columns = @layout_node.children
+        engine = Zaniah::Layout::Engine.new
+        @layout_node.measure = lambda do |width, height|
+          column = [(width - @style[:gap] * (columns.length - 1)) / [columns.length, 1].max.to_f, 0].max
+          [width, columns.map { |node| engine.measure(node, width: column - inset(node), height: height).last }.max || 0]
+        end
+        @layout_node
+      end
+
+      private
+
+      def inset(node) = (node.style[:padding] + node.style[:border]) * 2
+    end
+
+    TAB_COLUMNS = 4
+    private_constant :FittedImage, :EqualColumns, :TAB_COLUMNS
+
     def initialize(font: nil)
       @font_db = nil
       @fonts = {}
@@ -49,7 +86,7 @@ module Hadar
             .children(children)
         end
         node :columns, props: {gap: :number} do |props, children|
-          Zaniah::Element.new.flex_row.style(gap: props.fetch(:gap)).children(children)
+          EqualColumns.new.flex_row.style(gap: props.fetch(:gap)).children(children.map(&:flex_1))
         end
         node :text, props: {text: :string, size: :number, color: :string,
           family: :string}, children: :none do |props, _children|
@@ -60,7 +97,7 @@ module Hadar
         node :image, props: {path: :string}, children: :none do |props, _children|
           path = props.fetch(:path)
           begin
-            Zaniah::Image.new(path).w_full
+            FittedImage.new(path).w_full.style(flex_shrink: 1000)
           rescue StandardError => error
             raise Error, "cannot render image #{path.inspect}: #{error.message}"
           end
@@ -71,11 +108,11 @@ module Hadar
             cells = row.each_with_index.map do |value, column|
               alignment = {left: :start, center: :center, right: :end}[props.fetch(:alignments)[column]] || :start
               color = row_index.zero? ? props.fetch(:header_color) : props.fetch(:text_color)
-              Zaniah::Text.new(value, size: props.fetch(:size), color: color,
-                font: db.send(:font, props.fetch(:family)), wrap: :word, align: alignment)
-                .flex_1.p(6).border(1).border_color(props.fetch(:border_color))
+              Zaniah::Element.new.flex_1.p(6).border(1).border_color(props.fetch(:border_color))
+                .child(Zaniah::Text.new(value, size: props.fetch(:size), color: color,
+                  font: db.send(:font, props.fetch(:family)), wrap: :word, align: alignment))
             end
-            Zaniah::Element.new.flex_row.w_full.children(cells)
+            EqualColumns.new.flex_row.w_full.children(cells)
           end
           Zaniah::Element.new.flex_col.w_full.children(rows)
         end
@@ -110,12 +147,12 @@ module Hadar
           slot = slide.slot(name)
           entry = slot.nodes.first
           children = if entry.type == :image
-            [image_node(slot)]
+            [image_node(slot, entry)]
           elsif entry.type == :heading
             [text_node(slot.text, theme.font.fetch("title_size"), theme),
-              *images_in(entry).map { |image| image_node(slot, image: image) }]
+              *images_in(entry).map { |image| image_node(slot, image) }]
           else
-            [*render_blocks(slot, theme), *images_in(entry).map { |image| image_node(slot, image: image) }]
+            render_blocks(slot, theme)
           end
           node(:placed, {x: x, y: y, width: width, height: height}, children.compact,
             "slide-#{slide.index}-#{name}")
@@ -134,13 +171,13 @@ module Hadar
         [heading, columns].compact
       when :image_text
         [text_node(slide.slot(:title).text, theme.font.fetch("title_size"), theme),
-          *render_blocks(slide.slot(:text), theme),
-          image_node(slide.slot(:image))].compact
+          *render_blocks(slide.slot(:text), theme, except: slide.slot(:image).nodes),
+          *image_nodes(slide.slot(:image))].compact
       when :full_bleed_image
-        [image_node(slide.slot(:image))].compact
+        image_nodes(slide.slot(:image))
       when :quote
-        [*text_nodes(slide.slot(:quote).text, theme, size: theme.font.fetch("title_size")),
-          *text_nodes(slide.slot(:attribution).text, theme, size: theme.font.fetch("body_size"), color: theme.colors.fetch("muted"))]
+        [*render_blocks(slide.slot(:quote), theme, size: theme.font.fetch("title_size")),
+          *render_blocks(slide.slot(:attribution), theme, color: theme.colors.fetch("muted"))]
       when :code
         [text_node(slide.slot(:title).text, theme.font.fetch("title_size"), theme),
           *render_blocks(slide.slot(:code), theme)].compact
@@ -152,7 +189,7 @@ module Hadar
       end
     end
 
-    def render_blocks(slot, theme)
+    def render_blocks(slot, theme, except: [], **style)
       table_index = code_index = 0
       slot.nodes.flat_map do |source_node|
         case source_node.type
@@ -165,7 +202,8 @@ module Hadar
           code_index += 1
           [result]
         else
-          text_nodes(slot.text_for(source_node), theme)
+          [*text_nodes(slot.text_for(source_node, alt: false), theme, **style),
+            *(images_in(source_node) - except).map { |image| image_node(slot, image) }]
         end
       end
     end
@@ -193,13 +231,19 @@ module Hadar
         line = lines.fetch(line_index)
         body = line.sub(/\r\n\z|\r\z|\n\z/, "")
         visible_bytes = body.bytesize
-        offset = 0
+        offset = column = 0
         token_nodes = tokens.filter_map do |kind, text|
           size = [text.bytesize, visible_bytes - offset].min
           offset += text.bytesize
           next if size <= 0
 
-          node(:code_token, {text: text.byteslice(0, size), color: token_color(kind, theme),
+          # Fonts have no tab stops, so a tab would draw as a sliver of space.
+          visible = text.byteslice(0, size).gsub(/\t|[^\t]+/) do |part|
+            part = " " * (TAB_COLUMNS - column % TAB_COLUMNS) if part == "\t"
+            column += part.length
+            part
+          end
+          node(:code_token, {text: visible, color: token_color(kind, theme),
             size: theme.font.fetch("body_size")}, [])
         end
         token_nodes << node(:code_token, {text: " ", color: theme.colors.fetch("text"),
@@ -231,7 +275,7 @@ module Hadar
     def text_nodes(text, theme, size: theme.font.fetch("body_size"), color: theme.colors.fetch("text"), family: theme.font.fetch("family"))
       return [] if text.nil? || text.empty?
 
-      text.split(/\n+/).reject(&:empty?).map do |part|
+      text.split(/\n+/).reject { |part| part.strip.empty? }.map do |part|
         text_node(part, size, theme, color: color, family: family)
       end
     end
@@ -254,11 +298,11 @@ module Hadar
       [entry, *entry.children.flat_map { |child| images_in(child) }].select { |node| node.type == :image }
     end
 
-    def image_node(slot, image: nil)
-      return if slot.empty?
+    def image_nodes(slot) = slot.nodes.map { |image| image_node(slot, image) }
 
-      path = image ? slot.resolved_image_path_for(image) : slot.resolved_image_path
-      node(:image, {path: path}, [], "slide-#{slot.slide_index}-#{slot.name}-image")
+    def image_node(slot, image)
+      node(:image, {path: slot.resolved_image_path_for(image)}, [],
+        "slide-#{slot.slide_index}-#{slot.name}-image-#{image.range.begin}")
     end
 
     def slide_theme(slide) = slide.theme

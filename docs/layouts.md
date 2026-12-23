@@ -53,6 +53,9 @@ the names below; the Ruby API returns symbols such as `:title_body` and
 | `code` | `:code` | `title`, `code` | A heading and fenced blocks |
 | `blank` | `:blank` | None | An empty template |
 
+Front matter, link reference definitions, and HTML comments never appear on a
+slide or affect automatic selection.
+
 Explicit layouts take precedence even when the content does not fit their
 slots. Use `title+body` for mixed content rather than forcing a template that
 does not display all the blocks.
@@ -104,6 +107,9 @@ Revenue increased throughout the quarter.
 
 ![Revenue chart](media/chart.png)
 ```
+
+Images keep their aspect ratio and scale to the space that the text leaves.
+Every layout that shows text blocks also draws the images inside them.
 
 Use an existing local asset. Relative destinations resolve from the opened
 deck's directory. Preview rejects remote URLs and unsupported URI schemes.

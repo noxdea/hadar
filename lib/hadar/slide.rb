@@ -29,7 +29,15 @@ module Hadar
     private
 
     def content_nodes
-      nodes.reject { |node| layout_directive?(node) || speaker_note_node?(node) }
+      nodes.reject { |node| metadata?(node) || placement_directive?(node) }
+    end
+
+    def metadata?(node)
+      return true if %i[front_matter link_definition].include?(node.type)
+      return !placement_directive?(node) if node.type == :directive && node.attributes[:kind] == :html_comment
+
+      speaker_note_node?(node) || (node.type == :html_block &&
+        document.source.byteslice(node.range).match?(/\A\s*(?:<!--(?:(?!-->).)*(?:-->\s*|\z))+\z/m))
     end
 
     def extract_notes
@@ -80,9 +88,9 @@ module Hadar
     end
 
     def build_slots
-      content = content_nodes
-      return build_freeform_slots(content) if layout == :freeform
+      return build_freeform_slots(nodes.reject { |node| metadata?(node) }) if layout == :freeform
 
+      content = content_nodes
       definition = Layout.fetch(layout)
       mapping = definition.slots.to_h { |name| [name, []] }
       case layout
@@ -106,7 +114,7 @@ module Hadar
         image = content.flat_map { |node| descendants(node, :image) }.first
         mapping[:image] = [image].compact
         mapping[:title] = content.find { |node| node.type == :heading }&.then { |node| [node] } || []
-        mapping[:text] = content.reject { |node| node.equal?(mapping[:title].first) || contains?(node, image) }
+        mapping[:text] = content.reject { |node| node.equal?(mapping[:title].first) || only_image?(node, image) }
       when :full_bleed_image
         mapping[:image] = content.flat_map { |node| descendants(node, :image) }
       when :quote
@@ -126,8 +134,6 @@ module Hadar
       pending = nil
       slots = {}
       content.each do |node|
-        next if node.type == :link_definition
-
         if placement_directive?(node)
           raise Error, "freeform placement must be followed by one content block" if pending
 
@@ -165,17 +171,15 @@ module Hadar
       [x, y, width, height]
     end
 
-    def layout_directive?(node)
-      node.type == :directive && node.attributes[:kind] == :html_comment &&
-        node.attributes[:values]&.key?("layout")
-    end
-
     def descendants(node, type)
       [node, *node.children.flat_map { |child| descendants(child, type) }].select { |entry| entry.type == type }
     end
 
-    def contains?(node, target)
-      target && (node.equal?(target) || node.children.any? { |child| contains?(child, target) })
+    def only_image?(node, image)
+      return true if node.equal?(image)
+
+      node.type == :paragraph && node.children.any? { |child| child.equal?(image) } &&
+        node.children.all? { |child| child.equal?(image) || child.attributes[:text].to_s.strip.empty? && child.type == :text }
     end
   end
 end

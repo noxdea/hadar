@@ -1,0 +1,133 @@
+# frozen_string_literal: true
+
+require "spec_helper"
+require "tmpdir"
+
+RSpec.describe "slide content" do
+  def slide(markdown) = Hadar::Deck.parse(markdown).slide(0)
+
+  def flatten(node) = [node, *node.children.flat_map { |child| flatten(child) }]
+
+  def visible_text(slide)
+    flatten(Hadar::Renderer.new.describe(slide)).filter_map { |node| node.props[:text] }
+  end
+
+  def write_png(path, width, height)
+    Zaniah::PNG.write(path, width, height, "\x40\x80\xc0\xff".b * (width * height))
+    path
+  end
+
+  def render(slide, width: 1000, height: 600, renderer: Hadar::Renderer.new)
+    window = Zaniah::Platform.open_window(backend: :headless, width: width, height: height)
+    window.text_system = Zaniah::TextSystem::Renderer.new
+    images = []
+    allow(window.scene).to receive(:image).and_wrap_original do |original, x, y, w, h, **options|
+      images << [x, y, w, h, options.fetch(:texture)]
+      original.call(x, y, w, h, **options)
+    end
+    window.render(renderer.build(slide), present: false)
+    [window.text_runs.map(&:dup), images]
+  ensure
+    window&.close
+  end
+
+  it "keeps the line breaks that hard-break syntax asks for" do
+    content = slide("# Address\n\nFirst line  \nSecond line\\\nThird line\n")
+
+    expect(content.slot(:body).text).to eq("First line\nSecond line\nThird line")
+    expect(content.slot(:body).rich_text.text).to eq("First line\nSecond line\nThird line")
+    expect(visible_text(content)).to eq(["Address", "First line", "Second line", "Third line"])
+  end
+
+  it "never shows HTML comments on a slide" do
+    markdown = <<~MARKDOWN
+      # Plan
+
+      <!-- TODO -->
+
+      <!-- owner: me -->
+
+      <!--
+      A longer remark
+
+      - with a list
+      -->
+
+      Shipped.
+    MARKDOWN
+
+    expect(visible_text(slide(markdown))).to eq(["Plan", "Shipped."])
+    expect(slide("# Plan\n\n<div>shown</div>\n").slot(:body).text).to include("shown")
+  end
+
+  it "ignores front matter, comments, and link definitions when it infers a layout" do
+    expect(slide("---\ntheme: dark\n---\n# Opening\n\n## Subtitle\n").layout).to eq(:title)
+    expect(slide("# Opening\n\n<!-- TODO -->\n").layout).to eq(:title)
+    expect(slide("# Opening\n\n[site]: https://example.test\n").layout).to eq(:title)
+  end
+
+  it "draws every image of a slide and the text beside them" do
+    Dir.mktmpdir do |directory|
+      one, two = %w[one two].map { |name| write_png(File.join(directory, "#{name}.png"), 2, 2) }
+      images = lambda do |markdown|
+        flatten(Hadar::Renderer.new.describe(slide(markdown))).filter_map do |node|
+          File.basename(node.props[:path], ".png") if node.type == :image
+        end
+      end
+
+      expect(images.call("![1](#{one})\n\n![2](#{two})\n")).to eq(%w[one two])
+      expect(images.call("# T\n\nText\n\n![1](#{one})\n\n![2](#{two})\n")).to match_array(%w[one two])
+      expect(images.call("# T\n\n::: left\n![1](#{one})\n:::\n\n::: right\nText ![2](#{two})\n:::\n")).to eq(%w[one two])
+      expect(images.call("> Quote\n\n![1](#{one})\n")).to eq(%w[one])
+      expect(visible_text(slide("# T\n\nSee ![alt](#{one}) here\n")).join).to include("See", "here")
+    end
+  end
+
+  it "fits images into the slide without distorting them" do
+    Dir.mktmpdir do |directory|
+      wide = write_png(File.join(directory, "wide.png"), 40, 10)
+      tall = write_png(File.join(directory, "tall.png"), 10, 40)
+
+      [["![x](#{wide})\n", 4.0], ["![x](#{tall})\n", 0.25], ["# T\n\nText\n\n![x](#{tall})\n", 0.25],
+        ["# T\n\n::: left\n![x](#{wide})\n:::\n\n::: right\nText\n:::\n", 4.0]].each do |markdown, ratio|
+        _text, images = render(slide(markdown))
+        expect(images.length).to eq(1)
+        x, y, width, height = images.first
+
+        expect(width / height).to be_within(0.001).of(ratio)
+        expect(x).to be >= 64
+        expect(y).to be >= 64
+        expect(x + width).to be <= 936.01
+        expect(y + height).to be <= 536.01
+        expect(width).to be > 60
+      end
+    end
+  end
+
+  it "keeps aligned and wrapped table cells inside their columns" do
+    markdown = "# T\n\n| Name | Centre | Total |\n| :--- | :---: | ---: |\n" \
+      "| a cell long enough to wrap onto several lines | mid | 42 |\n| next | row | 7 |\n"
+    runs, = render(slide(markdown))
+    x_of = ->(text) { runs.find { |run| run[2].include?(text) }.first }
+    y_of = ->(text) { runs.find { |run| run[2].include?(text) }[1] }
+    column = (1000 - 128) / 3.0
+
+    expect(x_of.("Name")).to be_within(0.5).of(64 + 7)
+    expect(x_of.("mid")).to be_between(64 + column, 64 + column * 2)
+    expect(x_of.("42")).to be_between(64 + column * 2.5, 936)
+    expect(y_of.("next")).to be > y_of.("lines")
+  end
+
+  it "gives both columns the same width" do
+    runs, = render(slide("# T\n\n::: left\nA\n:::\n\n::: right\nB\n:::\n"))
+
+    expect(runs.find { |run| run[2] == "B" }.first).to be_within(0.5).of(64 + (872 - 24) / 2.0 + 24)
+  end
+
+  it "expands tabs in code to four-column stops" do
+    tokens = visible_text(slide("```go\nif x {\n\ty()\n \tz()\t// c\n}\n```\n")).join("|")
+
+    expect(tokens).not_to include("\t")
+    expect(tokens.delete("|")).to eq("if x {    y()    z() // c}")
+  end
+end
