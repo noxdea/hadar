@@ -35,7 +35,9 @@ module Hadar
 
         first = segment.node.range.begin + local_first
         last = segment.node.range.begin + local_last
-        Beid::Editing.edit_range(@document, segment.node, first...last, change[:inserted])
+        # A bare newline in Markdown is only a space on the slide.
+        inserted = change[:inserted].gsub("\n") { "\\\n" }
+        Beid::Editing.edit_range(@document, segment.node, first...last, inserted)
       when :code_span
         Beid::Editing.replace_text(@document, segment.node, replacement)
       when :image

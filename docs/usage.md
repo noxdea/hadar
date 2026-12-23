@@ -76,7 +76,8 @@ reusing an old slot raises a stale-editor error.
 Rich-text projection supports headings, paragraphs, block quotes, and text
 lists. It displays bold, italic, link, and code spans from the source. Supported
 edits must stay within one source-backed text run. Bold and italic can be added
-to one run, or removed from a simple complete bold or italic run.
+to one run, or removed from a simple complete bold or italic run. A newline in
+the editor is written as a Markdown hard break, so the slide breaks there too.
 
 Existing bullet and numbered list items support one-level indentation changes
 through `RichText#paragraph_style(..., level:)`. Changes preserve the list

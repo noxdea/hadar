@@ -39,6 +39,22 @@ RSpec.describe "slide content" do
     expect(visible_text(content)).to eq(["Address", "First line", "Second line", "Third line"])
   end
 
+  it "joins the wrapped lines of a paragraph with a space" do
+    content = slide("# A title\n\nWrapped **source\nline**\nand more\n\n- item\n  goes on\n")
+
+    expect(visible_text(content)).to eq(["A title", "Wrapped source line and more", "• item goes on"])
+    expect(content.slot(:body).text).to eq("Wrapped source\nline\nand more\n• item\ngoes on")
+  end
+
+  it "writes a line break typed in the slot editor as one that the slide draws" do
+    deck = Hadar::Deck.parse("# T\n\nFirst line\n")
+    editor = deck.slide(0).slot(:body).rich_text
+    editor.insert(5, "\nsecond")
+
+    expect(deck.document.source).to eq("# T\n\nFirst\\\nsecond line\n")
+    expect(visible_text(deck.slide(0))).to eq(["T", "First", "second line"])
+  end
+
   it "never shows HTML comments on a slide" do
     markdown = <<~MARKDOWN
       # Plan

@@ -360,7 +360,8 @@ module Hadar
       case source_node.type
       when :text then add.call(source_node.attributes.fetch(:text, ""))
       when :code_span then add.call(source_node.attributes.fetch(:text, ""), style.merge(code: true))
-      when :linebreak, :softbreak then lines << [depth, []]
+      when :linebreak then lines << [depth, []]
+      when :softbreak then add.call(" ") unless lines.last.last.empty?
       when :image then nil
       when :strong, :emphasis, :strikethrough, :link
         key = {strong: :bold, emphasis: :italic}.fetch(source_node.type, source_node.type)
