@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Edit text that contains escapes or entities, such as `\*` and `&amp;`. The slot editor refused every change to it.
+- Keep typed punctuation such as `*text*`, `<b>`, and pipes in table cells as text, escaped in the Markdown, instead of refusing the edit.
+- Keep the deck's line endings when a slot or code edit adds a line. A deck with CRLF got LF for the new lines.
+
 ## 0.4.1 - 2026-12-24
 
 - Require Beid 0.2.

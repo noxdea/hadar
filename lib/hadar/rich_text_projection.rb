@@ -59,8 +59,8 @@ module Hadar
       value
     end
 
-    def replace(value)
-      RichTextWriteback.new(self, value).replace
+    def replace(value, escape: false)
+      RichTextWriteback.new(self, value, escape: escape).replace
     end
 
     private

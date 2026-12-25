@@ -206,15 +206,38 @@ RSpec.describe Hadar do
       expect(deck.document.source).to include("| first | **keep** |\r\n", "<!-- notes: untouched -->\r\n", "~~~ruby\r\n")
     end
 
+    it "keeps punctuation typed into a table cell as text" do
+      deck = described_class.parse("<!-- layout: title+body -->\n# Table\n\n| A | B |\n| --- | --- |\n| one | two |\n")
+      written = {"one | extra" => "one \\| extra", "new *value*" => "new \\*value\\*", " snake_case < 10% " => "snake_case < 10%"}
+
+      written.each do |value, markdown|
+        slot = deck.slide(0).slot(:body).replace_table_cell(row: 1, column: 0, value: value)
+        expect(slot.table_rows).to eq([%w[A B], [value.strip, "two"]])
+        expect(deck.document.source).to end_with("\n| #{markdown} | two |\n")
+      end
+    end
+
+    it "edits text around escapes and entities, and keeps typed punctuation as text" do
+      deck = described_class.parse("# Title\r\n\r\n2\\*3 &amp; more\r\n")
+      rich_text = deck.slide(0).slot(:body).rich_text
+      expect(rich_text.text).to eq("2*3 & more")
+
+      rich_text.replace(2...3, "4")
+      expect(deck.document.source).to eq("# Title\r\n\r\n2\\*4 &amp; more\r\n")
+      rich_text.replace(4...5, "<b>and</b>")
+      rich_text.insert(rich_text.text.bytesize, "\nend")
+      expect(rich_text.text).to eq("2*4 <b>and</b> more\nend")
+      expect(deck.slide(0).slot(:body).text).to eq(rich_text.text)
+      expect(deck.document.source).to eq("# Title\r\n\r\n2\\*4 \\<b\\>and\\</b\\> more\\\r\nend\r\n")
+    end
+
     it "rejects table and code edits that cannot be isolated from neighboring Markdown" do
       source = "<!-- layout: title+body -->\n# Table\n\n| A | B |\n| --- | --- |\n| one | two |\n\n```ruby\nputs 1\n```\n"
       deck = described_class.parse(source)
       body = deck.slide(0).slot(:body)
 
-      expect { body.replace_table_cell(row: 1, column: 0, value: "one | extra") }
-        .to raise_error(ArgumentError, /plain text/)
-      expect { body.replace_table_cell(row: 1, column: 0, value: "new *value*") }
-        .to raise_error(ArgumentError, /must be plain text/)
+      expect { body.replace_table_cell(row: 1, column: 0, value: "one\nextra") }
+        .to raise_error(ArgumentError, /must not contain newlines/)
       expect { body.replace_table_cell(row: -1, column: 0, value: "bad") }
         .to raise_error(IndexError, /must not be negative/)
       expect { body.replace_code("puts 1\n```\nputs 2") }

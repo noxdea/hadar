@@ -119,9 +119,8 @@ module Hadar
           (value.encoding == Encoding::UTF_8 || value.ascii_only?)
         raise TypeError, "table cell value must be valid UTF-8 text"
       end
-      if value.match?(/[\r\n\0|\\`*_~{}\[\]<>!]/)
-        raise ArgumentError, "table cell values must be plain text without Markdown delimiters, pipes, or newlines"
-      end
+      raise ArgumentError, "table cell values must not contain newlines or NUL" if value.match?(/[\r\n\0]/)
+      value = value.gsub(/\A[ \t]+|[ \t]+\z/, "")
 
       tables = slot.nodes.select { |node| node.type == :table }
       table_node = tables.fetch(table) { raise IndexError, "table index is outside the slot" }
@@ -130,10 +129,18 @@ module Hadar
       cell = row_node.children.fetch(column) { raise IndexError, "column index is outside the row" }
       expected = slot.table_rows(table: table).map(&:dup)
       expected[row][column] = value
-      updated_document = Beid::Editing.replace(document, cell, value)
-      update_slot_document(slot, updated_document) do |updated_slot|
-        raise Error, "table cell edit changed neighboring cells or table structure" unless updated_slot.table_rows(table: table) == expected
+      # As in rich text, punctuation is escaped only where it would act as Markdown.
+      [value, RichTextWriteback.escape(value)].each do |markdown|
+        updated_document = Beid::Editing.replace(document, cell, markdown)
+        updated_slides = build_slides(updated_document).freeze
+        updated_slot = updated_slides[slot.slide_index]&.slot(slot.name)
+        next unless updated_slot&.nodes&.count { |node| node.type == :table } == tables.length
+        next unless updated_slot.table_rows(table: table) == expected
+
+        apply_edit(updated_document, updated_slides)
+        return updated_slot
       end
+      raise Error, "table cell edit changed neighboring cells or table structure"
     end
 
     def replace_code(slot, text, block: 0)
@@ -155,11 +162,9 @@ module Hadar
 
       range = code_body_range(code)
       current_body = document.source.byteslice(range)
-      replacement = text
-      if !replacement.empty? && !replacement.end_with?("\r", "\n")
-        ending = current_body[/\r\n\z|\r\z|\n\z/] || document.source[/\r\n|\r|\n/] || "\n"
-        replacement += ending
-      end
+      ending = current_body[/\r\n\z|\r\z|\n\z/] || document.source[/\r\n|\r|\n/] || "\n"
+      replacement = text.gsub(/\r\n|\r|\n/, ending)
+      replacement += ending unless replacement.empty? || replacement.end_with?(ending)
       closer = /\A {0,3}#{Regexp.escape(fence[0])}{#{fence.length},}[ \t]*\z/
       lines = replacement.scan(/.*?(?:\r\n|\r|\n|\z)/m).reject(&:empty?)
       if lines.any? { |line| closer.match?(line.delete_suffix("\r\n").delete_suffix("\n").delete_suffix("\r")) }
@@ -181,18 +186,19 @@ module Hadar
       raise TypeError, "value must be a Zaniah::UI::RichText" unless value.is_a?(Zaniah::UI::RichText)
       raise Error, "rich text must be editable" unless value.editable?
 
-      updated_document = RichTextProjection.new(slot).replace(value)
-      return slot if updated_document.equal?(document)
+      projection = RichTextProjection.new(slot)
+      # Text goes in as typed; punctuation is escaped only where it would act as Markdown.
+      [false, true].each do |escape|
+        updated_document = projection.replace(value, escape: escape)
+        return slot if updated_document.equal?(document)
 
-      updated_slides = build_slides(updated_document).freeze
-      updated_slot = updated_slides.fetch(slot.slide_index).slot(slot.name)
-      projected = RichTextProjection.new(updated_slot).build(editable: false)
-      unless updated_slot.text == value.text && projected.runs == value.runs
-        raise Error, "rich text edit cannot be represented without changing untouched Markdown"
+        updated_slides = build_slides(updated_document).freeze
+        next unless shows_rich_text?(updated_slides[slot.slide_index], slot.name, value)
+
+        apply_edit(updated_document, updated_slides, typed_in: [slot.slide_index, slot.name])
+        return slide(slot.slide_index).slot(slot.name)
       end
-
-      apply_edit(updated_document, updated_slides, typed_in: [slot.slide_index, slot.name])
-      slide(slot.slide_index).slot(slot.name)
+      raise Error, "rich text edit cannot be represented without changing untouched Markdown"
     end
 
     def replace_image(slot, path)
@@ -320,6 +326,15 @@ module Hadar
     end
 
     private
+
+    def shows_rich_text?(updated_slide, name, value)
+      return false unless updated_slide
+
+      updated_slot = updated_slide.slot(name)
+      updated_slot.text == value.text && RichTextProjection.new(updated_slot).build(editable: false).runs == value.runs
+    rescue Error
+      false
+    end
 
     def check_slide_index!(index)
       raise IndexError, "slide index is outside the deck" unless index.is_a?(Integer) && (0...length).cover?(index)

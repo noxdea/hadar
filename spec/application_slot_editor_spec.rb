@@ -120,7 +120,7 @@ RSpec.describe Hadar::Application do
     expect(app.instance_variable_get(:@code_draft)).to eq("puts \"new\"\n")
     press(window, "Apply code")
     expected = original.sub("| old | 3 |", "| revised | 3 |")
-      .sub("puts \"old\"\r\n", "puts \"new\"\n")
+      .sub("puts \"old\"\r\n", "puts \"new\"\r\n")
     expect(app.deck.document.source.b).to eq(expected.b)
     expect(app.deck.document.source).to include("<!-- notes: preserve me -->\r\n", "```ruby\r\n")
   ensure

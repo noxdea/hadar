@@ -86,6 +86,8 @@ lists. It displays bold, italic, link, and code spans from the source. Supported
 edits must stay within one source-backed text run. Bold and italic can be added
 to one run, or removed from a simple complete bold or italic run. A newline in
 the editor is written as a Markdown hard break, so the slide breaks there too.
+Typed punctuation stays text: where it would act as Markdown, it is escaped in
+the source.
 
 Existing bullet and numbered list items support one-level indentation changes
 through `RichText#paragraph_style(..., level:)`. Changes preserve the list
@@ -134,8 +136,9 @@ slot.table_rows
 slot.replace_table_cell(row: 1, column: 1, value: "42", table: 0)
 ```
 
-Values must be plain text. Markdown delimiters, pipes, backslashes, newlines,
-and NUL bytes are rejected. Failed edits leave the source unchanged.
+Values are plain text on one line. Punctuation that would act as Markdown, such
+as a pipe, is escaped in the source; newlines and NUL bytes are rejected, and
+spaces around the value are dropped. Failed edits leave the source unchanged.
 
 ### Fenced code
 
@@ -149,8 +152,8 @@ slot.replace_code("puts 'Hello, Hadar'\n", block: 0)
 ```
 
 Only closed fenced blocks can be edited. The fence, language name, and
-surrounding Markdown remain intact. A missing final newline is restored with
-the existing line ending. A line that would close the fence is rejected;
+surrounding Markdown remain intact. Line breaks follow the line ending of the
+deck, and a missing final newline is restored. A line that would close the fence is rejected;
 indented and unclosed blocks are display-only.
 
 ## Save and reload

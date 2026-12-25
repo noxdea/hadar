@@ -636,7 +636,7 @@ module Hadar
 
       cell = rows.fetch(row).fetch(column)
       panel = Zaniah::Div.new.flex_col.gap(8)
-        .child(Zaniah::UI::Label.new("Edit one plain-text cell; Markdown delimiters and newlines are not accepted.", tone: :muted))
+        .child(Zaniah::UI::Label.new("Edit one cell as plain text on one line.", tone: :muted))
       panel.child(Zaniah::UI::Select.new(tables.each_index.map { |index| ["Table #{index + 1}", index] },
         label: "Table", value: table).on_change do |value, _event, _context|
           rows = slot.table_rows(table: value)

@@ -2,9 +2,17 @@
 
 module Hadar
   class RichTextWriteback
-    def initialize(projection, value)
+    # One character of a text run as Markdown spells it.
+    SPELLING = /#{Beid::InlineParser::ESCAPE_OR_ENTITY}|./m
+    private_constant :SPELLING
+
+    # Text spelled so that its punctuation cannot act as Markdown.
+    def self.escape(text) = text.gsub(/[\\`*_\[\]<>~|&#+=.:@)-]/) { |character| "\\#{character}" }
+
+    # With escape: true, inserted punctuation is written so that it cannot act as Markdown.
+    def initialize(projection, value, escape: false)
       @projection, @document, @text, @segments = projection, projection.document, projection.text, projection.segments
-      @value = value
+      @value, @escape = value, escape
     end
 
     def replace
@@ -30,30 +38,45 @@ module Hadar
 
       case segment.node.type
       when :text
-        source_text = @document.source.byteslice(segment.node.range)
-        raise Error, "escaped Markdown text cannot be edited through rich text yet" unless source_text == segment.text
-
-        first = segment.node.range.begin + local_first
-        last = segment.node.range.begin + local_last
+        range = source_range(segment, segment.node.range, local_first, local_last)
         # A bare newline in Markdown is only a space on the slide.
-        inserted = change[:inserted].gsub("\n") { "\\\n" }
-        Beid::Editing.edit_range(@document, segment.node, first...last, inserted)
+        newline = @document.source[/\r\n|\r|\n/] || "\n"
+        inserted = spell(change[:inserted]).gsub("\n") { "\\#{newline}" }
+        Beid::Editing.edit_range(@document, segment.node, range, inserted)
       when :code_span
         Beid::Editing.replace_text(@document, segment.node, replacement)
       when :image
-        range = segment.node.attributes.fetch(:label_range)
-        source_text = @document.source.byteslice(range)
-        raise Error, "escaped image labels cannot be edited through rich text yet" unless source_text == segment.text
+        raise Error, "image text must stay on one line" if change[:inserted].include?("\n")
 
-        first = range.begin + local_first
-        last = range.begin + local_last
-        Beid::Editing.edit_range(@document, segment.node, first...last, change[:inserted])
+        range = source_range(segment, segment.node.attributes.fetch(:label_range), local_first, local_last)
+        Beid::Editing.edit_range(@document, segment.node, range, spell(change[:inserted]))
       else
         raise Error, "rich text edit crosses Markdown structure"
       end
     end
 
     private
+
+    def spell(text) = @escape ? self.class.escape(text) : text
+
+    # Where bytes first...last of a run's text are in the source, which may spell them as \* or &amp;.
+    def source_range(segment, range, first, last)
+      source = @document.source.byteslice(range)
+      return range.begin + first...range.begin + last if source == segment.text
+
+      offsets = {0 => 0}
+      text_offset = source_offset = 0
+      source.gsub(SPELLING) do |spelling|
+        text_offset += Beid::InlineParser.unescape(spelling).bytesize
+        source_offset += spelling.bytesize
+        offsets[text_offset] = source_offset
+      end
+      unless Beid::InlineParser.unescape(source) == segment.text && offsets.key?(first) && offsets.key?(last)
+        raise Error, "rich text edit does not match its Markdown source"
+      end
+
+      range.begin + offsets[first]...range.begin + offsets[last]
+    end
 
     def paragraph_level_changes(value, change)
       if change[:first] != change[:last] || !change[:inserted].empty?
@@ -306,9 +329,6 @@ module Hadar
     def apply_style_change(change)
       segment = editable_segment(change[:first], change[:finish])
       raise Error, "only Markdown text runs can be restyled" unless segment.node.type == :text
-      source_text = @document.source.byteslice(segment.node.range)
-      raise Error, "escaped Markdown text cannot be restyled through rich text yet" unless source_text == segment.text
-
       formats = change[:delta]
       raise Error, "only bold and italic styles can be written to Markdown" unless (formats.keys - %i[bold italic]).empty?
       additions = formats.select { |_key, (old, new)| new == true && old != true }.keys
@@ -317,12 +337,11 @@ module Hadar
       raise Error, "combine only one Markdown style change at a time" if additions.any? && removals.any?
 
       if additions.any?
-        first = segment.node.range.begin + change[:first] - segment.start
-        last = segment.node.range.begin + change[:finish] - segment.start
-        selected = source_text.byteslice((first - segment.node.range.begin)...(last - segment.node.range.begin))
+        range = source_range(segment, segment.node.range, change[:first] - segment.start, change[:finish] - segment.start)
+        selected = @document.source.byteslice(range)
         opening = (additions.include?(:bold) ? "**" : "") + (additions.include?(:italic) ? "_" : "")
         closing = (additions.include?(:italic) ? "_" : "") + (additions.include?(:bold) ? "**" : "")
-        return Beid::Editing.edit_range(@document, segment.node, first...last, opening + selected + closing)
+        return Beid::Editing.edit_range(@document, segment.node, range, opening + selected + closing)
       end
 
       raise Error, "remove one Markdown style at a time" unless removals.one?
