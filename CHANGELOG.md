@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Draw bold, italic, inline code, links, and strikethrough in table cells.
 - Make the links of a slide work in PDFs, and compress the pages.
 - Draw the `sans-serif` family with a proportional font. It was drawn with a fixed-pitch one, such as Menlo.
 - Choose an installed font that has every character of the deck for PDFs, so Japanese, Chinese, and Korean decks work without `font:`.

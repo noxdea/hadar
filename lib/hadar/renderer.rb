@@ -146,15 +146,21 @@ module Hadar
             raise Error, "cannot render image #{path.inspect}: #{error.message}"
           end
         end
-        node :table, props: {rows: :array, alignments: :array, size: :number, padding: :number,
+        node :table, props: {rows: :array, cell_runs: :array, alignments: :array, size: :number, padding: :number,
           family: :string, text_color: :string, header_color: :string, border_color: :string}, children: :none do |props, _children|
           rows = props.fetch(:rows).each_with_index.map do |row, row_index|
             cells = row.each_with_index.map do |value, column|
               alignment = {left: :start, center: :center, right: :end}[props.fetch(:alignments)[column]] || :start
               color = row_index.zero? ? props.fetch(:header_color) : props.fetch(:text_color)
+              text = if (runs = props[:cell_runs]&.dig(row_index, column))
+                StyledText.new(runs.map { |run| db.send(:styled_run, run, {**props, color: color}) }, selectable: false)
+                  .paragraph_style(0...value.bytesize, align: alignment).style(font_size: props.fetch(:size))
+              else
+                Zaniah::Text.new(value, size: props.fetch(:size), color: color,
+                  font: db.send(:font_for, props.fetch(:family), value), wrap: :word, align: alignment)
+              end
               Zaniah::Element.new.flex_1.overflow_hidden.p(props.fetch(:padding)).border(1).border_color(props.fetch(:border_color))
-                .child(Zaniah::Text.new(value, size: props.fetch(:size), color: color,
-                  font: db.send(:font_for, props.fetch(:family), value), wrap: :word, align: alignment))
+                .child(text)
             end
             EqualColumns.new.flex_row.w_full.children(cells)
           end
@@ -290,8 +296,10 @@ module Hadar
     end
 
     def table_node(slot, source_node, index, theme)
+      rows = slot.table_rows(table: index)
       node(:table, {
-        rows: slot.table_rows(table: index),
+        rows: rows,
+        **cell_runs(slot, source_node, rows, theme),
         alignments: source_node.attributes.fetch(:alignments, []),
         size: theme.font.fetch("body_size"),
         padding: theme.spacing.fetch("cell", CELL_PADDING),
@@ -300,6 +308,24 @@ module Hadar
         header_color: theme.colors.fetch("accent"),
         border_color: theme.colors.fetch("muted")
       }, [], "slide-#{slot.slide_index}-table-#{index}")
+    end
+
+    # Runs of the cells in rows with inline styles. Rich text has another baseline than plain
+    # text, so a row has either runs for all its cells or none.
+    def cell_runs(slot, source_node, rows, theme)
+      colors = {accent: theme.colors.fetch("accent"), muted: theme.colors.fetch("muted")}
+      cells = source_node.children.select { |row| row.type == :table_row }.each_with_index.map do |row, row_index|
+        runs = row.children.each_with_index.map do |cell, column|
+          lines = [[0, []]]
+          collect_lines(slot, cell, {}, 0, lines)
+          cell_runs = lines.flat_map(&:last)
+          text = rows[row_index][column]
+          cell_runs = [{text: text}] unless cell_runs.map { |run| run[:text] }.join == text
+          cell_runs.map { |run| run.merge(colors) }
+        end
+        runs if runs.flatten.any? { |run| run.length > 1 + colors.length }
+      end
+      cells.any? ? {cell_runs: cells} : {}
     end
 
     def code_node(slot, source_node, index, theme)

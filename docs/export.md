@@ -41,7 +41,7 @@ Sans, need an Alhena release later than 0.3.0; with older ones, use a
 TrueType-outline font. CFF2 variable fonts raise an error.
 
 PDF uses the same element tree as the PNG renderer, with searchable text and
-one 16:9 page per slide. Web and mail links outside tables open when clicked. Local PNG and JPEG images are embedded. Remote images
+one 16:9 page per slide. Web and mail links open when clicked. Local PNG and JPEG images are embedded. Remote images
 and other image formats are rejected.
 
 From an application instance, call `app.export_pdf("slides.pdf")` or choose

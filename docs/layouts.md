@@ -78,8 +78,8 @@ mixed content visible.
 
 ## Text styles and long slides
 
-Slides and exports draw bold, italic, inline code, links, and strikethrough
-outside tables, and indent nested lists. Emphasis uses the theme's accent color
+Slides and exports draw bold, italic, inline code, links, and strikethrough,
+and indent nested lists. Emphasis uses the theme's accent color
 when the font has no bold or italic face, such as with a font passed to PDF
 export. As in Markdown, a line ending inside a paragraph is drawn as a space;
 end the line with a backslash or two spaces to break it. Text keeps its size: content that does not fit runs off the end of the

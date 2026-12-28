@@ -227,6 +227,20 @@ RSpec.describe "slide content" do
     expect(y_of.("next")).to be > y_of.("lines")
   end
 
+  it "draws inline Markdown styles in table cells" do
+    content = slide("# T\n\n| Name | Total |\n| :--- | ---: |\n| plain | **42** |\n| see [a link](https://example.test) | `x \\| y` |\n")
+    runs, = render(content)
+    position = ->(text) { runs.find { |run| run[2].include?(text) } }
+    accent = Zaniah::Color.parse(content.theme.colors.fetch("accent"))
+    column = (1000 - 128) / 2.0
+
+    expect(Zaniah::Color.parse(position.call("a link")[3])).to eq(accent)
+    expect(Zaniah::Color.parse(position.call("see")[3])).not_to eq(accent)
+    expect(position.call("42").first).to be_between(64 + column * 1.5, 936)
+    expect(position.call("42")[1]).to be_within(0.01).of(position.call("plain")[1])
+    expect(runs.map { |run| run[2] }.join).to include("x | y")
+  end
+
   it "gives both columns the same width" do
     runs, = render(slide("# T\n\n::: left\nA\n:::\n\n::: right\nB\n:::\n"))
 
