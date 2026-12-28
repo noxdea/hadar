@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.2 - 2026-12-28
 
 - Edit text that contains escapes or entities, such as `\*` and `&amp;`. The slot editor refused every change to it.
 - Keep typed punctuation such as `*text*`, `<b>`, and pipes in table cells as text, escaped in the Markdown, instead of refusing the edit.
