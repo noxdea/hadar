@@ -56,6 +56,16 @@ module Hadar
     TAB_COLUMNS = 4
     private_constant :FittedImage, :EqualColumns, :StyledText, :ScaledTheme, :CELL_PADDING, :MAX_CACHED_IMAGE_BYTES, :MAX_CACHED_CODE_BLOCKS, :TAB_COLUMNS
 
+    SANS_SERIF = ["Helvetica Neue", "Segoe UI", "Noto Sans", "DejaVu Sans", "Liberation Sans", "Arial"].freeze
+    private_constant :SANS_SERIF
+
+    # The database prefers fixed-pitch fonts for a family that is not installed.
+    def self.find_font(db, family)
+      return db.find(family: family) unless family == "sans-serif"
+
+      SANS_SERIF.lazy.map { |name| db.find(family: name) }.find { |font| SANS_SERIF.include?(font.family) } || db.find
+    end
+
     def initialize(font: nil)
       @font_db = nil
       @fonts = {}
@@ -167,7 +177,7 @@ module Hadar
       return @font_override if @font_override
 
       @font_db ||= Zaniah::TextSystem::FontDB.new
-      font = @fonts[family] ||= @font_db.find(family: family == "sans-serif" ? nil : family)
+      font = @fonts[family] ||= self.class.find_font(@font_db, family)
       return font unless bold || italic
 
       @fonts[[family, bold, italic]] ||= @font_db.find(family: font.family, weight: bold ? 700 : 400,

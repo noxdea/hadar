@@ -104,7 +104,8 @@ rejected. Omitted sections and values inherit the minimal defaults.
 
 - `name` must be a nonempty string.
 - Colors use six- or eight-digit hex strings: `#RRGGBB` or `#RRGGBBAA`.
-- `font.family` must be a nonempty string naming an available font family.
+- `font.family` must be a nonempty string naming an available font family, or
+  `sans-serif` for an installed sans-serif font.
 - Title and body sizes must be finite numbers from 8 to 160.
 - Margin and gap must be finite numbers from 0 to 512.
 

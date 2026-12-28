@@ -123,6 +123,29 @@ RSpec.describe Hadar::Export::PDF do
     end
   end
 
+  it "opens the links of a slide" do
+    deck = Hadar::Deck.parse("# Links\n\nSee [the *site*](https://example.com/a), ~~[old](https://example.com/old)~~, [here](notes.md), and [me](mailto:me@example.com).\n\n---\n\n- <https://example.com/b>\n- [bad](https://)\n")
+    [nil, File.join(Gem.loaded_specs.fetch("zaniah").gem_dir, "assets/fonts/Abel-Regular.ttf")].each do |font|
+      pdf = described_class.render(deck, font: font)
+      expect(pdf.scan(%r{/URI \((.*?)\)}).flatten.uniq).to eq(%w[https://example.com/a https://example.com/old mailto:me@example.com https://example.com/b])
+      pdf.scan(%r{/Rect \[(.*?)\]}).flatten.each do |rect|
+        left, bottom, right, top = rect.split.map(&:to_f)
+        expect([left, 960 - right, bottom, 540 - top, right - left, top - bottom]).to all(be > 0)
+      end
+    end
+  end
+
+  it "chooses an installed font that has every character of the deck" do
+    abel = Alhena::Font.open(File.join(Gem.loaded_specs.fetch("zaniah").gem_dir, "assets/fonts/Abel-Regular.ttf"))
+    wide = Zaniah::TextSystem::FontDB.new.find
+    skip "needs a font with an arrow" if wide.glyph_id("→".ord).zero?
+
+    allow(Hadar::Renderer).to receive(:find_font).and_return(abel)
+    allow_any_instance_of(Zaniah::TextSystem::FontDB).to receive(:find).and_return(wide)
+    expect(described_class.new(Hadar::Deck.parse("# Plain\n")).instance_variable_get(:@font).face).to equal(abel)
+    expect(described_class.new(Hadar::Deck.parse("# Go → there\n")).instance_variable_get(:@font).face).to equal(wide)
+  end
+
   it "reports a font that cannot be embedded as its own error" do
     allow_any_instance_of(Okab::Document).to receive(:render).and_raise(Alhena::UnsupportedFont, "CFF2")
 

@@ -34,14 +34,14 @@ Hadar::Export::PDF.write(deck, "slides.pdf", font: "/path/to/font.ttf")
 ```
 
 Replace the font path with an installed TrueType or OpenType font that contains
-every visible character. Omit `font:` to use Zaniah's local font database.
-Missing glyphs raise an error, so provide a font that covers the text of
-Japanese slides. CID-keyed CFF fonts, such as the OpenType files of Source Han
+every visible character. Omit `font:` to use the installed font of the theme,
+or a common Japanese, Chinese, or Korean font when the theme's font lacks a
+character. Missing glyphs raise an error. CID-keyed CFF fonts, such as the OpenType files of Source Han
 Sans, need an Alhena release later than 0.3.0; with older ones, use a
 TrueType-outline font. CFF2 variable fonts raise an error.
 
 PDF uses the same element tree as the PNG renderer, with searchable text and
-one 16:9 page per slide. Local PNG and JPEG images are embedded. Remote images
+one 16:9 page per slide. Web and mail links outside tables open when clicked. Local PNG and JPEG images are embedded. Remote images
 and other image formats are rejected.
 
 From an application instance, call `app.export_pdf("slides.pdf")` or choose
