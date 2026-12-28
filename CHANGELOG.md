@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Match each word by itself in the command palette, in any order.
+
 ## 0.4.2 - 2026-12-28
 
 - Edit text that contains escapes or entities, such as `\*` and `&amp;`. The slot editor refused every change to it.

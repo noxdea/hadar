@@ -8,7 +8,7 @@ module Hadar
 
     def initialize(commands)
       @commands = commands.to_h.freeze
-      @index = Spica::Index.new(@commands.keys)
+      @index = Spica::Index.new(@commands.keys, terms: true)
       @session = @index.session
       @query = ""
       super(Zaniah::Div.new, title: "Command palette", open: false, width: 520)
