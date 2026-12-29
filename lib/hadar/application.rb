@@ -232,14 +232,14 @@ module Hadar
       slot = selected_slot || raise(Error, "there is no selected slot")
       table, row, column = @table_selection || default_table_selection(slot)
       updated = slot.replace_table_cell(row: row, column: column, value: value, table: table)
-      finish_slot_edit
+      finish_slot_edit(code_draft: @code_draft)
       updated
     end
 
     def replace_selected_code(text)
       slot = selected_slot || raise(Error, "there is no selected slot")
       updated = slot.replace_code(text, block: @code_block_index)
-      finish_slot_edit
+      finish_slot_edit(table_draft: @table_draft)
       updated
     end
 
@@ -310,20 +310,22 @@ module Hadar
       raise Error, "attach at least one window before running the application" if @windows.empty?
       raise Error, "application is already running" if @running
 
-      @running = true
-      until @closed || !@running || @windows.all?(&:closed?)
-        tick
-        @windows.dup.each do |window|
-          window.tick unless window.closed?
-          close_owned_presenter_window if window.equal?(@main_window) && window.closed?
-          restore_reloaded_body_editor_focus(window) if window.equal?(@main_window)
+      begin
+        @running = true
+        until @closed || !@running || @windows.all?(&:closed?)
+          tick
+          @windows.dup.each do |window|
+            window.tick unless window.closed?
+            close_owned_presenter_window if window.equal?(@main_window) && window.closed?
+            restore_reloaded_body_editor_focus(window) if window.equal?(@main_window)
+          end
+          sleep(0.016) unless @closed || !@running || @windows.all?(&:closed?)
         end
-        sleep(0.016) unless @closed || !@running || @windows.all?(&:closed?)
+        self
+      ensure
+        @running = false
+        close if @windows.any? && @windows.all?(&:closed?)
       end
-      self
-    ensure
-      @running = false
-      close if @windows.any? && @windows.all?(&:closed?)
     end
 
     def close
@@ -383,7 +385,7 @@ module Hadar
     def run_command
       @notice = nil
       yield
-    rescue Error, ArgumentError, SystemCallError => error
+    rescue Error, ArgumentError, IndexError, SystemCallError => error
       report(error)
     end
 
@@ -635,7 +637,7 @@ module Hadar
       column = [column, rows[row].length - 1].min
 
       cell = rows.fetch(row).fetch(column)
-      panel = Zaniah::Div.new.flex_col.gap(8)
+      panel = Zaniah::Div.new.flex_col.gap(8).style(flex_shrink: 0)
         .child(Zaniah::UI::Label.new("Edit one cell as plain text on one line.", tone: :muted))
       panel.child(Zaniah::UI::Select.new(tables.each_index.map { |index| ["Table #{index + 1}", index] },
         label: "Table", value: table).on_change do |value, _event, _context|
@@ -712,9 +714,10 @@ module Hadar
       [0, rows.length > 1 ? 1 : 0, 0]
     end
 
-    def finish_slot_edit
-      @body_editor = @body_editor_index = nil
-      @body_editor_error = @table_draft = @code_draft = nil
+    # Drafts of the slot's other editors stay.
+    def finish_slot_edit(table_draft: nil, code_draft: nil)
+      @body_editor = @body_editor_index = @body_editor_error = nil
+      @table_draft, @code_draft = table_draft, code_draft
       @table_field = @code_editor = @code_editor_key = nil
       request_frames
     end

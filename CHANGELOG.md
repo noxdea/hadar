@@ -7,6 +7,13 @@
 - Draw the `sans-serif` family with a proportional font. It was drawn with a fixed-pitch one, such as Menlo.
 - Choose an installed font that has every character of the deck for PDFs, so Japanese, Chinese, and Korean decks work without `font:`.
 - Match each word by itself in the command palette, in any order.
+- Search in the command palette by typing. Its text field lost the focus with every frame, so no text could be entered.
+- Show a notice when a presentation is started without slides. **P** and **F5** ended the application.
+- Save again after saving a new file through a link to a directory, such as `/tmp` on macOS. The second save reported that the file already exists.
+- Indent a list item when its list is at the start of the file.
+- Keep the text typed into the code editor when a table cell of the same slot is applied, and the reverse.
+- Give the controls of a table their full height when its slot also has code.
+- Keep running when `Application#run` is called again while it runs. The refused call stopped the application.
 
 ## 0.4.2 - 2026-12-28
 

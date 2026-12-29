@@ -319,7 +319,7 @@ module Hadar
       same_source = source_path && in_real_directory(target) == source_path
       target = source_path if same_source
       write_atomically(target, overwrite: overwrite, check_source: same_source && !overwrite)
-      @source_path = target
+      @source_path = in_real_directory(target)
       @saved_source = document.source.dup.freeze
       @saved_signature = source_signature(target)
       self

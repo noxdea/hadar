@@ -90,7 +90,7 @@ module Hadar
       when :list, :ordered_list
         level = list_level + 1
         items = node.children.each_with_index.map do |item, index|
-          @list_context[item.object_id] = {level: level, list: node, previous: node.children[index - 1],
+          @list_context[item.object_id] = {level: level, list: node, previous: (node.children[index - 1] if index.positive?),
             parent: parent_item}
           [[Slot.list_marker(item, index), item, {}, [], item, level], *project(item, style, wrappers, level, item)]
         end

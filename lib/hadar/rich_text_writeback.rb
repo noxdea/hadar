@@ -167,6 +167,8 @@ module Hadar
     end
 
     def physical_line_start(source, offset)
+      return 0 if offset.zero?
+
       newline = source.rindex("\n".b, offset - 1)
       newline ? newline + 1 : 0
     end

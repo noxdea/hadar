@@ -27,18 +27,34 @@ module Hadar
       dismiss(event, context)
     end
 
+    def open(value = true)
+      @focus_search = true if value && !open?
+      super
+    end
+
+    def prepaint(bounds, state, cx)
+      super
+      return unless @focus_search && open? && @search&.focus_handle
+
+      cx.dispatcher.focus(@search.focus_handle, origin: :keyboard)
+      @focus_search = false
+    end
+
     def build(cx)
-      field = Zaniah::UI::SearchInput.new(query, placeholder: "Search commands…")
-        .on_change do |value, context|
-          self.query = value
-          context.window.request_frame
-        end
+      # A new field would lose the focus and the caret, so it stays while its text is the query.
+      unless @search&.value == query
+        @search = Zaniah::UI::SearchInput.new(query, placeholder: "Search commands…")
+          .on_change do |value, context|
+            self.query = value
+            context.window.request_frame
+          end
+      end
       results = Zaniah::Div.new.gap(cx.theme.spacing[1]).children(matches.map do |match|
         Zaniah::UI::Button.new(match.candidate, variant: :ghost).w_full.on_click do |event, context|
           choose(match.candidate, event, context)
         end
       end)
-      @content = Zaniah::Div.new.gap(cx.theme.spacing[2]).child(field).child(results)
+      @content = Zaniah::Div.new.gap(cx.theme.spacing[2]).child(@search).child(results)
       super
     end
 
