@@ -147,9 +147,9 @@ RSpec.describe "deck rules" do
         "dark" => "Midnight", "\"WARM\"" => "Paper", "'dark' # night" => "Midnight", "dark # night" => "Midnight", "missing.jsonc" => "Minimal", "# dark" => "Minimal"
       }.each { |value, name| expect(deck("---\ntheme: #{value}\n---\n# T\n").theme.name).to eq(name), value }
       Dir.mktmpdir do |directory|
-        File.write(File.join(directory, "own.jsonc"), %({"name": "Own"}))
+        File.binwrite(File.join(directory, "own.jsonc"), %({"name": "Own"}))
         path = File.join(directory, "deck.md")
-        File.write(path, "---\ntheme: own.jsonc\n---\n# T\n")
+        File.binwrite(path, "---\ntheme: own.jsonc\n---\n# T\n")
         expect(described_class.open(path).theme.name).to eq("Own")
         expect(described_class.open(path, theme: "Dark").theme.name).to eq("Midnight")
         expect(described_class.open(path, theme: File.join(directory, "own.jsonc")).theme.name).to eq("Own")
@@ -223,10 +223,10 @@ RSpec.describe "deck rules" do
       Dir.mktmpdir do |directory|
         directory = File.realpath(directory)
         path = File.join(directory, "deck.md")
-        File.write(path, "<!-- layout: image+text -->\n# T\n")
+        File.binwrite(path, "<!-- layout: image+text -->\n# T\n")
         Dir.mkdir(File.join(directory, "a b"))
         names = ["a b/(1) é%.png", "plain-1_2.~x.png"]
-        names.each { |name| File.write(File.join(directory, name), "") }
+        names.each { |name| File.binwrite(File.join(directory, name), "") }
         names.each do |name|
           [name, File.join(directory, name)].each do |given|
             deck = described_class.open(path)
@@ -337,10 +337,10 @@ RSpec.describe "deck rules" do
       Dir.mktmpdir do |directory|
         path = File.join(directory, "theme.jsonc")
         {"[1]" => "theme must be a JSON object", "{\"name\": }" => /invalid theme JSONC|Unexpected|expected/i, "#{" " * 262_143}{}" => "theme exceeds 256 KiB"}.each do |text, message|
-          File.write(path, text)
+          File.binwrite(path, text)
           expect { described_class.load(path) }.to raise_error(Hadar::Error, message)
         end
-        File.write(path, "#{" " * 262_142}{}")
+        File.binwrite(path, "#{" " * 262_142}{}")
         expect(described_class.load(path).name).to eq("Minimal")
         expect { described_class.load(File.join(directory, "none")) }.to raise_error(StandardError)
       end
